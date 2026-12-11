@@ -1,27 +1,24 @@
-import { DEFAULT_SETTINGS, PENDING, type AppSettings, type ItemStatusDef } from './types';
+import { DEFAULT_SETTINGS, type AppSettings } from './types';
+
+export function clampThreshold(value: number): number {
+  if (!Number.isFinite(value)) return DEFAULT_SETTINGS.cellDeviationThreshold;
+  return Math.min(25, Math.max(1, value));
+}
 
 /** Merges a (possibly hand-edited, partial) settings.json with the defaults. */
 export function parseSettings(json: string | null): { settings: AppSettings; error?: string } {
   if (!json) return { settings: DEFAULT_SETTINGS };
   try {
     const raw = JSON.parse(json) as Partial<AppSettings>;
-    const statuses = Array.isArray(raw.itemStatuses)
-      ? raw.itemStatuses
-          .filter((s): s is ItemStatusDef => !!s && typeof s.id === 'string' && s.id !== PENDING)
-          .map((s): ItemStatusDef => ({
-            id: s.id,
-            label: s.label || s.id,
-            icon: s.icon || '•',
-            color: s.color || '#57606a',
-            kind: s.kind === 'ok' || s.kind === 'problem' ? s.kind : 'neutral',
-          }))
-      : [];
     return {
       settings: {
-        appTitle: typeof raw.appTitle === 'string' && raw.appTitle ? raw.appTitle : DEFAULT_SETTINGS.appTitle,
-        defaultOperator: typeof raw.defaultOperator === 'string' ? raw.defaultOperator : '',
-        confirmFinishWithPending: raw.confirmFinishWithPending ?? DEFAULT_SETTINGS.confirmFinishWithPending,
-        itemStatuses: statuses.length ? statuses : DEFAULT_SETTINGS.itemStatuses,
+        enabledChecklists: Array.isArray(raw.enabledChecklists) ? raw.enabledChecklists.map(String) : [],
+        cellDeviationThreshold:
+          raw.cellDeviationThreshold === undefined
+            ? DEFAULT_SETTINGS.cellDeviationThreshold
+            : clampThreshold(Number(raw.cellDeviationThreshold)),
+        theme: raw.theme === 'light' ? 'light' : 'dark',
+        diverName: typeof raw.diverName === 'string' ? raw.diverName : '',
       },
     };
   } catch (e) {

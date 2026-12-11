@@ -1,23 +1,40 @@
-# CCR Checklists (web)
+# CCR Checklist (web)
 
-A browser-only checklist app built with **React + TypeScript** (Vite). It has
-**no backend server**: everything is stored in the signed-in user's **Google
-Drive**.
+A browser-only version of the **CCR Checklist** app (`ccr-checklist_native`),
+built with **React + TypeScript** (Vite). It provides safety-focused,
+timestamped pre-dive checklists for closed-circuit rebreathers, including cell
+millivolt capture and a linearity worksheet.
 
-- **Checklist templates** are plain Markdown files (or Google Docs) that you
-  write yourself in a Drive folder.
-- **Every checklist you start** is saved as a file in a `Runs` folder, updated
-  as you go, and renamed with its final status when you finish or abort it.
-- **Settings** (title, item statuses, default operator) live in a
-  `settings.json` file in the same folder.
-- All files are human-readable. If the app is ever unavailable, you can still
-  open the files in Drive and see every checklist, status, comment and
-  timestamp.
+It has **no backend server**: the signed-in user's **Google Drive** replaces
+the native app's PHP/MySQL backend and on-device SQLite database.
 
-The build output is a static site (`dist/`) that can be hosted anywhere: GitHub
-Pages, Netlify, Cloudflare Pages, an S3 bucket or any web server.
+- **Checklist definitions** are JSON files in a `Checklists` folder (same
+  format as the native app's `ChecklistDefinition`). Every user can create and
+  edit their own, in the app's checklist editor or directly in Drive.
+- **Every session you start** is saved as a readable Markdown file in a
+  `Sessions` folder. The file is updated on every confirmed check and renamed
+  with its status (`ONGOING` → `COMPLETED` / `ABANDONED`).
+- **Settings** (enabled rebreathers, cell deviation threshold, theme, diver
+  name) live in `settings.json`.
+- If the app is ever unavailable, you can open the files in Drive and read
+  every session: each check with its confirmation time, recorded millivolts,
+  linearity result and notes.
+
+The build output is a static site (`dist/`) that can be hosted anywhere.
 
 ---
+
+## Features (matching the native app)
+
+| Native app | Web app |
+| --- | --- |
+| **Home**: checklist history, *Start New CCR Checklist* | Same. History comes from the `Sessions` folder in Drive |
+| **Checklists**: enable the rebreather checklist you use | Same. The enabled list is stored in `settings.json`; checklists are add/edit/delete-able |
+| **Start**: pick rebreather + mode (*Guided*: one enforced step at a time; *Regular*: full checklist, any order) | Same |
+| **Session**: confirm each check (timestamped), cell mV in air / oxygen, linearity worksheet (`air mV / 0.21`, ±threshold warning, never blocking), auto-complete when all checks are done, *Mark Session Abandoned* | Same, plus optional notes and value inputs (`input` items), saved to Drive after every confirmation |
+| **Settings**: light/dark theme, cell deviation threshold (default 5%, 1–25), safety disclaimer, remove all previous checklists, app info | Same, plus diver name and Drive folder info |
+| **Checklist Admin** (server-side, admin users only) | **Checklist editor** for every user: details, items, reorder, criticality, notes, calibration/linearity groups, value inputs, raw JSON mode |
+| Account sync, CCR requests from the backend | Replaced by Google sign-in + Drive (no server); backend-assigned CCR requests are not available |
 
 ## How it works
 
@@ -26,88 +43,74 @@ Browser (this app)  ── OAuth token ──▶  Google Identity Services
         │
         └── Drive REST API v3 (fetch) ──▶  Google Drive
                                             └── CCR Checklists/
-                                                ├── README.md        (explains the folder)
-                                                ├── settings.json    (app configuration)
-                                                ├── Templates/
-                                                │   ├── Example - Daily check.md
-                                                │   └── <your checklists>.md / Google Docs
-                                                └── Runs/
-                                                    ├── 2026-12-11 1430 - Daily check - COMPLETED.md
-                                                    └── 2026-12-12 0815 - Daily check - IN PROGRESS.md
+                                                ├── README.md        (explains the folder & formats)
+                                                ├── settings.json    (enabled checklists, threshold, theme, diver)
+                                                ├── Checklists/
+                                                │   └── kiss-sidewinder-pre-dive.json
+                                                └── Sessions/
+                                                    ├── 2026-12-11 1430 - Kiss Sidewinder Protec - COMPLETED.md
+                                                    └── 2026-12-12 0815 - Kiss Sidewinder Protec - ONGOING.md
 ```
 
 On first sign-in the app creates the folder (default name `CCR Checklists`, in
-the root of My Drive) with a README, default settings and an example template.
-Each user signs in with their own Google account and therefore gets their own
-folder and checklists.
+the root of My Drive) with a README, default settings and the *Kiss Sidewinder
+Protec* checklist from the native app. Each user signs in with their own Google
+account and therefore has their own checklists and history.
 
-### Template format
-
-Create a `.md` or `.txt` file, or a Google Doc, in `Templates/`:
-
-```markdown
-# Daily check
-Optional description shown when starting the checklist.
-
-## Before starting
-- Workspace is clean and tidy
-- Safety equipment present (required)
-  Indented lines under an item are shown as help text.
-
-## Systems
-- Power supply OK
-```
-
-| Markdown | Meaning |
-| --- | --- |
-| `# Title` | Checklist name (falls back to the file name) |
-| text under the title | Description |
-| `## Heading` | Starts a section |
-| `- item`, `* item`, `1. item` | A checklist item (`- [ ] item` works too) |
-| `(required)` in an item | Must be answered before the checklist can be finished |
-| indented lines / `> quote` under an item | Details / help text for that item |
-
-In a **Google Doc**, use *Heading 1* for the name, *Heading 2* for sections and
-a bulleted list for items. The app reads Docs through Drive's Markdown export,
-and they can only be edited in Google Docs, not in the app.
-
-JSON templates are also accepted:
-`{"title": "...", "sections": [{"title": "...", "items": ["a", {"text": "b", "required": true}]}]}`.
-
-### Run files
-
-Each run is one Markdown file, named
-`YYYY-MM-DD HHMM - <name> - <IN PROGRESS|COMPLETED|ABORTED>.md` so the Drive
-listing sorts by date and shows the status at a glance. The file contains:
-
-1. a summary table (status, checklist, operator, start/finish time, progress),
-2. the notes,
-3. every item with its outcome, time, person and comment, for example
-   `- [x] ❌ **FAILED** — Previous day's notes reviewed (2026-12-11 14:32, Alex)`,
-4. a JSON block at the end that the app uses to reopen the run. **Don't edit
-   below the marker line**: the app needs it.
-
-A copy of the template is stored inside each run, so editing or deleting a
-template never changes past runs.
-
-### Settings (`settings.json`)
+### Checklist format (`Checklists/*.json`)
 
 ```json
 {
-  "appTitle": "CCR Checklists",
-  "defaultOperator": "",
-  "confirmFinishWithPending": true,
-  "itemStatuses": [
-    { "id": "done",    "label": "Done",    "icon": "✅", "color": "#1a7f37", "kind": "ok" },
-    { "id": "failed",  "label": "Failed",  "icon": "❌", "color": "#cf222e", "kind": "problem" },
-    { "id": "skipped", "label": "Skipped", "icon": "⏭️", "color": "#9a6700", "kind": "neutral" },
-    { "id": "na",      "label": "N/A",     "icon": "➖", "color": "#57606a", "kind": "neutral" }
+  "id": "kiss-sidewinder-pre-dive",
+  "name": "Kiss Sidewinder Protec",
+  "rebreather": "Kiss Sidewinder",
+  "version": "2026.1",
+  "description": "Based on Protec (Adapted from Edd Sorenson)",
+  "author": "CCR Checklist Core",
+  "items": [
+    {
+      "id": "turn-on-computer-air-millivolts",
+      "title": "Turn on computer, note millivolts",
+      "detail": "Assure cells mesure AIR. Write down the millivolts for all cells",
+      "criticality": "critical",
+      "cellCalibration": { "enabled": true, "groupId": "kiss-sidewinder-linearity", "phase": "air", "cellCount": 3 },
+      "notesEnabled": true
+    },
+    { "id": "computer-batery", "title": "Check voltage", "detail": "…", "criticality": "critical" },
+    {
+      "id": "verify-cell-linearity",
+      "title": "Verify cell linearity",
+      "detail": "…",
+      "criticality": "critical",
+      "linearityCheck": { "enabled": true, "groupId": "kiss-sidewinder-linearity", "cellCount": 3 }
+    }
   ]
 }
 ```
 
-Edit the file in Drive or on the app's **Settings** page. `itemStatuses` are the
-buttons shown for every item; `pending` is built in.
+- `criticality`: `standard` | `critical`
+- `cellCalibration`: records cell millivolts; `phase` is `air`, `oxygen` or `both`, with 3–5 cells.
+- `linearityCheck`: compares the air and oxygen mV recorded by calibration items
+  with the same `groupId`.
+- `input` (optional): `{ "type": "number" | "text" | "choice", "label", "unit", "options", "validationRules" }`.
+  Validation rules (`min`, `max`, `range`, `regex`, `required`) produce warnings only.
+- The app tolerates hand-written files: missing ids are generated, and unknown
+  fields are ignored. Broken files are listed with the error instead of crashing.
+
+### Session files (`Sessions/*.md`)
+
+Each file contains:
+
+1. a summary table: status, rebreather, checklist + version, mode, diver,
+   start/completion time, progress;
+2. every check with ✅/⬜, its confirmation time (to the second), a table of the
+   recorded cell millivolts, the linearity worksheet with verdict, entered
+   values and notes;
+3. a JSON block at the end that the app uses to reopen the session. **Don't
+   edit below the marker line.**
+
+A copy of the checklist definition is stored inside each session, so editing
+or deleting a checklist never changes past sessions.
 
 ---
 
@@ -136,8 +139,8 @@ The app needs an OAuth **Client ID**. It never needs a client secret.
      then stored in that browser only.
 
 > **Why the full `drive` scope?** The narrower `drive.file` scope only lets an
-> app see files it created itself. Templates that you create or upload in Drive
-> by hand would be invisible to the app. The app only reads and writes inside
+> app see files it created itself. Checklist files that you create or upload
+> in Drive by hand would be invisible to the app. The app only reads and writes inside
 > its own folder. Google treats `drive` as a *restricted* scope: in *Testing*
 > mode it works for the listed test users. Publishing the app to the general
 > public would require Google's verification.
@@ -156,8 +159,7 @@ npm run preview              # serve the production build
 ```
 
 **Demo mode:** the sign-in page has a *Try the demo* link that runs the whole
-app with storage in `localStorage`, with no Google account needed. This is handy
-for development and for trying the app out.
+app with storage in `localStorage`, with no Google account needed.
 
 ### Project layout
 
@@ -168,14 +170,16 @@ src/
     FileBackend.ts          minimal file-system interface
     DriveBackend.ts         Google Drive REST v3 implementation
     DemoBackend.ts          localStorage implementation (demo mode / tests)
-    ChecklistStore.ts       app logic: folders, settings, templates, runs
-    starterContent.ts       README / example template written on first use
+    ChecklistStore.ts       app logic: folders, settings, checklists, sessions
+    starterContent.ts       README written into the Drive folder
   lib/
-    types.ts                domain model + default settings
-    templateFormat.ts       Markdown/JSON template parser
-    runFormat.ts            run ⇄ human-readable Markdown file, file names, progress
+    types.ts                domain model (ported from the native app)
+    checklists.ts           checklist JSON validation, input validation, default Kiss Sidewinder checklist
+    cellCalibration.ts      millivolt parsing + linearity math (ported from the native app)
+    sessions.ts             session lifecycle: complete item, auto-complete, abandon, linked calibration values
+    sessionFile.ts          session ⇄ human-readable Markdown file, file names, Drive metadata
     settings.ts             settings.json parsing with defaults
-  pages/                    Landing, Home, Run, History, Templates, Template editor, Settings
+  pages/                    Landing, Home, Checklists, Checklist editor, Start, Session, Settings
 ```
 
 ## Deployment
@@ -199,4 +203,13 @@ to the OAuth client's **Authorised JavaScript origins**.
 - The app works with one folder in the root of *My Drive*, found by name. Use
   a different folder name (sign-in page → *Connection settings*) to keep
   separate sets of checklists.
-- If two people edit the *same* run at the same moment, the last save wins.
+- The app needs an internet connection to reach Drive. Unlike the native app,
+  it has no offline mode. If a save fails, the session stays on screen and can
+  be saved again with *retry*.
+
+## Safety
+
+The user is always responsible for their own rebreather setup and safety
+checks. This application is a support tool only and does not guarantee
+correctness or safety. Always follow manufacturer procedures and certified
+training practices.

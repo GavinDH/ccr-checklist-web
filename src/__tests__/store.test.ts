@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { newRun } from '../lib/runFormat';
+import { DEFAULT_CHECKLISTS } from '../lib/checklists';
+import { completeItem, newSession } from '../lib/sessions';
 import { DEFAULT_SETTINGS } from '../lib/types';
 import { ChecklistStore } from '../storage/ChecklistStore';
 import { DemoBackend } from '../storage/DemoBackend';
@@ -10,68 +11,66 @@ function memoryStorage() {
 }
 
 describe('ChecklistStore', () => {
-  it('bootstraps the folder and runs a checklist end to end', async () => {
+  it('bootstraps the folder and records a session end to end', async () => {
     const backend = new DemoBackend(memoryStorage());
     const store = new ChecklistStore(backend);
     await store.init();
 
-    const rootFiles = (await backend.listFiles('root')).map((f) => f.name).sort();
-    expect(rootFiles).toEqual(['README.md', 'settings.json']);
-    const { settings } = await store.loadSettings();
-    expect(settings).toEqual(DEFAULT_SETTINGS);
+    expect((await backend.listFiles('root')).map((f) => f.name).sort()).toEqual(['README.md', 'settings.json']);
+    expect((await store.loadSettings()).settings).toEqual(DEFAULT_SETTINGS);
 
-    const templates = await store.listTemplates();
-    expect(templates).toHaveLength(1);
-    const tpl = templates[0];
+    const [file] = await store.listChecklists();
+    expect(file.fileName).toBe('kiss-sidewinder-pre-dive.json');
+    expect(file.checklist).toEqual(DEFAULT_CHECKLISTS[0]);
 
-    let run = newRun({ template: tpl.template!, templateId: tpl.id, templateName: tpl.fileName, operator: 'Sam' });
-    run = await store.saveRun(run, settings);
-    expect(run.id).toBeTruthy();
+    let session = await store.saveSession(
+      newSession({ checklist: file.checklist!, mode: 'regular', diver: 'Sam', cellDeviationThreshold: 5 }),
+    );
+    expect(session.id).toBeTruthy();
+    expect((await store.listSessions())[0]).toMatchObject({ status: 'ongoing', diver: 'Sam' });
 
-    let runs = await store.listRuns();
-    expect(runs).toHaveLength(1);
-    expect(runs[0].status).toBe('in_progress');
-    expect(runs[0].fileName).toMatch(/IN PROGRESS\.md$/);
+    for (const item of file.checklist!.items) session = completeItem(session, item.id, null, null);
+    await store.saveSession(session);
+    const [summary] = await store.listSessions();
+    expect(summary.status).toBe('completed');
+    expect(summary.fileName).toMatch(/COMPLETED\.md$/);
+    expect((await store.loadSession(session.id)).completions).toHaveLength(12);
 
-    const firstItem = tpl.template!.sections[0].items[0];
-    run.items[firstItem.id].status = 'done';
-    run = { ...run, status: 'completed', finishedAt: new Date().toISOString() };
-    await store.saveRun(run, settings);
-
-    runs = await store.listRuns();
-    expect(runs).toHaveLength(1);
-    expect(runs[0].status).toBe('completed');
-    expect(runs[0].fileName).toMatch(/COMPLETED\.md$/);
-
-    const loaded = await store.loadRun(run.id);
-    expect(loaded.items[firstItem.id].status).toBe('done');
-    expect(backend.rawContent(run.id)).toContain('✅ COMPLETED');
+    expect(await store.deleteAllSessions()).toBe(1);
+    expect(await store.listSessions()).toHaveLength(0);
   });
 
-  it('does not re-create the example template after it was deleted', async () => {
+  it('does not re-create the default checklist after it was deleted', async () => {
     const storage = memoryStorage();
     const store = new ChecklistStore(new DemoBackend(storage));
     await store.init();
-    const [tpl] = await store.listTemplates();
-    await store.deleteTemplate(tpl.id);
+    const [file] = await store.listChecklists();
+    await store.deleteChecklist(file.id);
     await new ChecklistStore(new DemoBackend(storage)).init();
-    expect(await store.listTemplates()).toHaveLength(0);
+    expect(await store.listChecklists()).toHaveLength(0);
   });
 
-  it('saves templates and refuses duplicates', async () => {
-    const store = new ChecklistStore(new DemoBackend(memoryStorage()));
+  it('saves checklists, refuses duplicate ids and reports broken files', async () => {
+    const backend = new DemoBackend(memoryStorage());
+    const store = new ChecklistStore(backend);
     await store.init();
-    const id = await store.saveTemplate(null, 'Mine.md', '# Mine\n- a\n');
-    await expect(store.saveTemplate(null, 'Mine.md', '# x')).rejects.toThrow(/already exists/);
-    await store.saveTemplate(id, 'Mine.md', '# Mine\n- a\n- b\n');
-    const mine = (await store.listTemplates()).find((t) => t.id === id)!;
-    expect(mine.template!.sections[0].items).toHaveLength(2);
+    const mine = { ...DEFAULT_CHECKLISTS[0], id: 'mine', name: 'Mine' };
+    const id = await store.saveChecklist(null, mine);
+    await expect(store.saveChecklist(null, mine)).rejects.toThrow(/already uses the id/);
+    await store.saveChecklist(id, { ...mine, items: mine.items.slice(0, 2) });
+    await backend.createFile('checklists', 'broken.json', '{ nope', 'application/json');
+    const files = await store.listChecklists();
+    expect(files.find((f) => f.id === id)?.checklist?.items).toHaveLength(2);
+    expect(files.find((f) => f.fileName === 'broken.json')?.error).toMatch(/Invalid JSON/);
   });
 
   it('persists settings', async () => {
     const store = new ChecklistStore(new DemoBackend(memoryStorage()));
     await store.init();
-    await store.saveSettings({ ...DEFAULT_SETTINGS, appTitle: 'Hangar 3' });
-    expect((await store.loadSettings()).settings.appTitle).toBe('Hangar 3');
+    await store.saveSettings({ ...DEFAULT_SETTINGS, enabledChecklists: ['kiss-sidewinder-pre-dive'], cellDeviationThreshold: 8 });
+    expect((await store.loadSettings()).settings).toMatchObject({
+      enabledChecklists: ['kiss-sidewinder-pre-dive'],
+      cellDeviationThreshold: 8,
+    });
   });
 });

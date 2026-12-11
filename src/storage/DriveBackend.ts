@@ -6,8 +6,8 @@ const FOLDER_MIME = 'application/vnd.google-apps.folder';
 const FILE_FIELDS = 'id,name,mimeType,modifiedTime,appProperties,webViewLink';
 
 export const SUBFOLDERS: Record<Exclude<FolderKey, 'root'>, string> = {
-  templates: 'Templates',
-  runs: 'Runs',
+  checklists: 'Checklists',
+  sessions: 'Sessions',
 };
 
 export class AuthExpiredError extends Error {
@@ -106,8 +106,8 @@ export class DriveBackend implements FileBackend {
     const root = await this.findOrCreateFolder(this.rootFolderName, 'root');
     this.folderIds = {
       root,
-      templates: await this.findOrCreateFolder(SUBFOLDERS.templates, root),
-      runs: await this.findOrCreateFolder(SUBFOLDERS.runs, root),
+      checklists: await this.findOrCreateFolder(SUBFOLDERS.checklists, root),
+      sessions: await this.findOrCreateFolder(SUBFOLDERS.sessions, root),
     };
   }
 
@@ -120,7 +120,7 @@ export class DriveBackend implements FileBackend {
   listFiles(folder: FolderKey): Promise<FileInfo[]> {
     return this.query(
       `'${this.folderId(folder)}' in parents and mimeType != '${FOLDER_MIME}' and trashed = false`,
-      folder === 'runs' ? 'name desc' : 'name',
+      folder === 'sessions' ? 'name desc' : 'name',
     );
   }
 

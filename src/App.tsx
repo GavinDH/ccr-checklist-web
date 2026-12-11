@@ -2,18 +2,18 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppContext, useApp, type AppContextValue } from './AppContext';
 import { forgetToken, signIn, signOut, storedToken } from './auth/googleAuth';
 import { getClientId, getLastMode, getRootFolderName, setLastMode, type Mode } from './config';
-import type { AppSettings } from './lib/types';
+import type { AppSettings, ThemePreference } from './lib/types';
+import { ChecklistEditPage } from './pages/ChecklistEditPage';
+import { ChecklistsPage } from './pages/ChecklistsPage';
+import { HomePage } from './pages/HomePage';
+import { LandingPage } from './pages/LandingPage';
+import { SessionPage } from './pages/SessionPage';
+import { SettingsPage } from './pages/SettingsPage';
+import { StartPage } from './pages/StartPage';
 import { href, useRoute } from './router';
 import { ChecklistStore } from './storage/ChecklistStore';
 import { DemoBackend } from './storage/DemoBackend';
 import { AuthExpiredError, DriveBackend } from './storage/DriveBackend';
-import { HistoryPage } from './pages/HistoryPage';
-import { HomePage } from './pages/HomePage';
-import { LandingPage } from './pages/LandingPage';
-import { RunPage } from './pages/RunPage';
-import { SettingsPage } from './pages/SettingsPage';
-import { TemplateEditPage } from './pages/TemplateEditPage';
-import { TemplatesPage } from './pages/TemplatesPage';
 
 interface Session {
   store: ChecklistStore;
@@ -22,12 +22,26 @@ interface Session {
   userName: string;
 }
 
+const THEME_KEY = 'ccr-theme';
+
+/** Theme is applied before sign-in too (remembered locally, synced from settings.json). */
+function applyTheme(theme: ThemePreference) {
+  document.documentElement.dataset.theme = theme;
+  localStorage.setItem(THEME_KEY, theme);
+}
+
 export default function App() {
   const [session, setSession] = useState<Session | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [expired, setExpired] = useState(false);
   const tokenRef = useRef<string>('');
+
+  useEffect(() => {
+    const stored = localStorage.getItem(THEME_KEY);
+    const system = window.matchMedia?.('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+    applyTheme(stored === 'light' || stored === 'dark' ? stored : system);
+  }, []);
 
   const connect = useCallback(async (mode: Mode, opts: { interactive: boolean }) => {
     setError(null);
@@ -46,11 +60,9 @@ export default function App() {
       const store = new ChecklistStore(backend);
       setBusy(mode === 'drive' ? 'Preparing your Drive folder…' : 'Preparing demo…');
       await store.init();
-      const [{ settings, error: settingsError }, userName] = await Promise.all([
-        store.loadSettings(),
-        backend.userName(),
-      ]);
+      const [{ settings, error: settingsError }, userName] = await Promise.all([store.loadSettings(), backend.userName()]);
       setLastMode(mode);
+      applyTheme(settings.theme);
       setSession({ store, settings, settingsError, userName });
     } catch (e) {
       if (e instanceof AuthExpiredError) forgetToken();
@@ -95,20 +107,32 @@ export default function App() {
     setError(e instanceof Error ? e.message : String(e));
   }, []);
 
-  const ctx: AppContextValue | null = useMemo(
-    () =>
-      session && {
-        ...session,
-        setSettings: (settings: AppSettings) => setSession((s) => s && { ...s, settings, settingsError: undefined }),
-        reportError,
-        disconnect,
-      },
-    [session, reportError, disconnect],
-  );
+  const settingsRef = useRef<AppSettings | null>(null);
+  settingsRef.current = session?.settings ?? null;
 
-  useEffect(() => {
-    document.title = session?.settings.appTitle ?? 'CCR Checklists';
-  }, [session?.settings.appTitle]);
+  const ctx: AppContextValue | null = useMemo(() => {
+    if (!session) return null;
+    return {
+      ...session,
+      setSettings: (settings: AppSettings) => {
+        applyTheme(settings.theme);
+        setSession((s) => s && { ...s, settings, settingsError: undefined });
+      },
+      updateSettings: async (patch: Partial<AppSettings>) => {
+        const next = { ...settingsRef.current!, ...patch };
+        settingsRef.current = next;
+        applyTheme(next.theme);
+        setSession((s) => s && { ...s, settings: next, settingsError: undefined });
+        try {
+          await session.store.saveSettings(next);
+        } catch (e) {
+          reportError(e);
+        }
+      },
+      reportError,
+      disconnect,
+    };
+  }, [session, reportError, disconnect]);
 
   if (!ctx) {
     return <LandingPage busy={busy} error={error} onConnect={(mode) => void connect(mode, { interactive: true })} />;
@@ -123,7 +147,7 @@ export default function App() {
             <h2>Session expired</h2>
             <p>Your Google sign-in has expired (they last about an hour). Reconnect to keep saving to Drive.</p>
             <p className="muted">Unsaved changes are kept on this page and will be saved after reconnecting.</p>
-            <div className="row">
+            <div className="row end">
               <button className="btn primary" onClick={() => void reconnect()}>
                 Reconnect to Google
               </button>
@@ -145,14 +169,13 @@ export default function App() {
 
 function Shell() {
   const route = useRoute();
-  const { settings, settingsError, store, userName, disconnect } = useApp();
+  const { settingsError, store, userName } = useApp();
   const driveUrl = store.backend.folderUrl('root');
 
-  const nav: Array<[string, string, boolean]> = [
-    ['Checklists', href({ name: 'home' }), route.name === 'home' || route.name === 'run'],
-    ['History', href({ name: 'history' }), route.name === 'history'],
-    ['Templates', href({ name: 'templates' }), route.name === 'templates' || route.name === 'template-edit'],
-    ['Settings', href({ name: 'settings' }), route.name === 'settings'],
+  const nav: Array<[string, string, string, boolean]> = [
+    ['Home', '🏠', href({ name: 'home' }), route.name === 'home' || route.name === 'session' || route.name === 'start'],
+    ['Checklists', '📋', href({ name: 'checklists' }), route.name === 'checklists' || route.name === 'checklist-edit'],
+    ['Settings', '⚙️', href({ name: 'settings' }), route.name === 'settings'],
   ];
 
   let page;
@@ -160,17 +183,17 @@ function Shell() {
     case 'home':
       page = <HomePage />;
       break;
-    case 'history':
-      page = <HistoryPage />;
+    case 'checklists':
+      page = <ChecklistsPage message={route.message} />;
       break;
-    case 'run':
-      page = <RunPage key={route.id} id={route.id} />;
+    case 'checklist-edit':
+      page = <ChecklistEditPage key={route.fileId ?? 'new'} fileId={route.fileId} />;
       break;
-    case 'templates':
-      page = <TemplatesPage />;
+    case 'start':
+      page = <StartPage />;
       break;
-    case 'template-edit':
-      page = <TemplateEditPage key={route.id ?? 'new'} id={route.id} />;
+    case 'session':
+      page = <SessionPage key={route.id} id={route.id} />;
       break;
     case 'settings':
       page = <SettingsPage />;
@@ -181,12 +204,15 @@ function Shell() {
     <div className="app">
       <header className="topbar">
         <a className="brand" href="#/">
-          <span aria-hidden>☑️</span> {settings.appTitle}
+          <span className="brand-icon" aria-hidden>
+            ✓
+          </span>{' '}
+          CCR Checklist
         </a>
         <nav>
-          {nav.map(([label, link, active]) => (
+          {nav.map(([label, icon, link, active]) => (
             <a key={label} href={link} className={active ? 'active' : ''}>
-              {label}
+              <span aria-hidden>{icon}</span> {label}
             </a>
           ))}
         </nav>
@@ -198,14 +224,11 @@ function Shell() {
           ) : (
             driveUrl && (
               <a className="badge" href={driveUrl} target="_blank" rel="noreferrer" title="Open the folder in Google Drive">
-                📁 Drive folder
+                📁 Drive
               </a>
             )
           )}
           <span className="muted user">{userName}</span>
-          <button className="btn small ghost" onClick={disconnect}>
-            Sign out
-          </button>
         </div>
       </header>
       {settingsError && <div className="banner error">{settingsError} Default settings are used.</div>}
@@ -213,3 +236,4 @@ function Shell() {
     </div>
   );
 }
+

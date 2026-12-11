@@ -32,11 +32,15 @@ export function LandingPage({ busy, error, onConnect }: Props) {
     <div className="landing">
       <div className="card landing-card">
         <h1>
-          <span aria-hidden>☑️</span> CCR Checklists
+          <span className="brand-icon" aria-hidden>
+            ✓
+          </span>{' '}
+          CCR Checklist
         </h1>
         <p className="lead">
-          Run your checklists in the browser. Your <strong>Google Drive</strong> is the only backend: templates,
-          settings and every checklist you run are stored as readable files in one Drive folder.
+          Safety-focused, timestamped pre-dive checklists for closed-circuit rebreathers. Your{' '}
+          <strong>Google Drive</strong> is the only backend: checklists, settings and every session you run are stored
+          as readable files in one Drive folder.
         </p>
 
         <button className="btn primary big" disabled={!!busy || !canConnect} onClick={connectDrive}>
@@ -84,6 +88,10 @@ export function LandingPage({ busy, error, onConnect }: Props) {
         )}
 
         <hr />
+        <p className="muted small">
+          This app is a support tool only. The user is always responsible for their own rebreather setup and safety
+          checks; always follow manufacturer procedures and certified training practices.
+        </p>
         <p className="muted small">
           Just looking? <button className="link-btn inline" disabled={!!busy} onClick={() => onConnect('demo')}>
             Try the demo

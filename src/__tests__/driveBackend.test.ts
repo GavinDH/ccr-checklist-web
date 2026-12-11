@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { newRun } from '../lib/runFormat';
+import { newSession } from '../lib/sessions';
 import { ChecklistStore } from '../storage/ChecklistStore';
 import { AuthExpiredError, DriveBackend } from '../storage/DriveBackend';
 
@@ -125,60 +125,46 @@ describe('DriveBackend (against a fake Drive API)', () => {
     await new ChecklistStore(new DriveBackend(() => 'good-token', "Gavin's Checklists")).init();
     const names = [...drive.files.values()].map((f) => f.name).sort();
     expect(names).toEqual([
-      'Example - Daily check.md',
+      'Checklists',
       "Gavin's Checklists",
       'README.md',
-      'Runs',
-      'Templates',
+      'Sessions',
+      'kiss-sidewinder-pre-dive.json',
       'settings.json',
     ]);
   });
 
-  it('stores runs as readable files that are renamed with their status', async () => {
-    const backend = new DriveBackend(() => 'good-token', 'CCR Checklists');
-    const store = new ChecklistStore(backend);
+  it('stores sessions as readable files that are renamed with their status', async () => {
+    const store = new ChecklistStore(new DriveBackend(() => 'good-token', 'CCR Checklists'));
     await store.init();
-    const { settings } = await store.loadSettings();
-    const [tpl] = await store.listTemplates();
-    expect(tpl.template?.title).toBe('Daily check');
+    const [file] = await store.listChecklists();
+    expect(file.checklist?.name).toBe('Kiss Sidewinder Protec');
 
-    let run = newRun({ template: tpl.template!, templateId: tpl.id, templateName: tpl.fileName, operator: 'Test User' });
-    run = await store.saveRun(run, settings);
-    const runsFolder = [...drive.files.values()].find((f) => f.name === 'Runs')!;
-    const file = drive.files.get(run.id)!;
-    expect(file.parents).toEqual([runsFolder.id]);
-    expect(file.mimeType).toBe('text/markdown');
-    expect(file.name).toMatch(/ - Daily check - IN PROGRESS\.md$/);
-    expect(file.appProperties).toMatchObject({ ccrType: 'run', status: 'in_progress', operator: 'Test User' });
+    let session = await store.saveSession(
+      newSession({ checklist: file.checklist!, mode: 'guided', diver: 'Test User', cellDeviationThreshold: 5 }),
+    );
+    const sessionsFolder = [...drive.files.values()].find((f) => f.name === 'Sessions')!;
+    const stored = drive.files.get(session.id)!;
+    expect(stored.parents).toEqual([sessionsFolder.id]);
+    expect(stored.mimeType).toBe('text/markdown');
+    expect(stored.name).toMatch(/ - Kiss Sidewinder Protec - ONGOING\.md$/);
+    expect(stored.appProperties).toMatchObject({ ccrType: 'session', status: 'ongoing', diver: 'Test User' });
 
-    await store.saveRun({ ...run, status: 'completed', finishedAt: new Date().toISOString() }, settings);
-    expect(drive.files.get(run.id)!.name).toMatch(/COMPLETED\.md$/);
-    expect(drive.files.get(run.id)!.content).toContain('✅ COMPLETED');
-
-    const runs = await store.listRuns();
-    expect(runs.map((r) => r.status)).toEqual(['completed']);
-    expect((await store.loadRun(run.id)).status).toBe('completed');
+    session = { ...session, status: 'abandoned' };
+    await store.saveSession(session);
+    expect(drive.files.get(session.id)!.name).toMatch(/ABANDONED\.md$/);
+    expect(drive.files.get(session.id)!.content).toContain('⛔ ABANDONED');
+    expect((await store.listSessions()).map((s) => s.status)).toEqual(['abandoned']);
+    expect((await store.loadSession(session.id)).status).toBe('abandoned');
   });
 
-  it('reads Google Docs templates through the markdown export', async () => {
-    const backend = new DriveBackend(() => 'good-token', 'CCR Checklists');
-    const store = new ChecklistStore(backend);
+  it('saves settings.json in the root folder', async () => {
+    const store = new ChecklistStore(new DriveBackend(() => 'good-token', 'CCR Checklists'));
     await store.init();
-    const templatesFolder = [...drive.files.values()].find((f) => f.name === 'Templates')!;
-    drive.files.set('doc1', {
-      id: 'doc1',
-      name: 'My doc',
-      mimeType: 'application/vnd.google-apps.document',
-      parents: [templatesFolder.id],
-      trashed: false,
-      content: '',
-      appProperties: {},
-      modifiedTime: new Date().toISOString(),
-      createdTime: 999,
-    });
-    const doc = (await store.listTemplates()).find((t) => t.id === 'doc1')!;
-    expect(doc.format).toBe('gdoc');
-    expect(doc.template?.sections[0].items[0].text).toBe('from google docs');
+    const { settings } = await store.loadSettings();
+    await store.saveSettings({ ...settings, theme: 'light' });
+    const file = [...drive.files.values()].find((f) => f.name === 'settings.json')!;
+    expect(JSON.parse(file.content).theme).toBe('light');
   });
 
   it('turns 401 responses into AuthExpiredError', async () => {

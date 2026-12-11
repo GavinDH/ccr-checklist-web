@@ -1,25 +1,12 @@
-import { parseRun, runFileName, runMetadata, serializeRun, summaryFromMetadata } from '../lib/runFormat';
+import { checklistFileName, DEFAULT_CHECKLISTS, parseChecklistJson, serializeChecklist } from '../lib/checklists';
+import { parseSession, serializeSession, sessionFileName, sessionMetadata, summaryFromMetadata } from '../lib/sessionFile';
 import { parseSettings, serializeSettings } from '../lib/settings';
-import { parseJsonTemplate, parseMarkdownTemplate, stripExtension } from '../lib/templateFormat';
-import type { AppSettings, ChecklistRun, RunSummary, TemplateFile } from '../lib/types';
-import { GOOGLE_DOC_MIME, type FileBackend, type FileInfo } from './FileBackend';
-import {
-  EXAMPLE_TEMPLATE,
-  EXAMPLE_TEMPLATE_NAME,
-  README_CONTENT,
-  README_NAME,
-  SETTINGS_NAME,
-} from './starterContent';
+import type { AppSettings, ChecklistDefinition, ChecklistFile, ChecklistSession, SessionSummary } from '../lib/types';
+import type { FileBackend } from './FileBackend';
+import { README_CONTENT, README_NAME, SETTINGS_NAME } from './starterContent';
 
 const MARKDOWN_MIME = 'text/markdown';
 const JSON_MIME = 'application/json';
-
-function templateFormat(file: FileInfo): TemplateFile['format'] | null {
-  if (file.mimeType === GOOGLE_DOC_MIME) return 'gdoc';
-  if (/\.json$/i.test(file.name)) return 'json';
-  if (/\.(md|markdown|txt)$/i.test(file.name) || file.mimeType.startsWith('text/')) return 'markdown';
-  return null;
-}
 
 /** All app logic on top of a FileBackend (Google Drive or demo storage). */
 export class ChecklistStore {
@@ -30,29 +17,29 @@ export class ChecklistStore {
     this.backend = backend;
   }
 
-  /** Creates folders and starter files (README, settings, example) when missing. */
+  /** Creates folders and starter files (README, settings, default checklist) when missing. */
   async init(): Promise<void> {
     await this.backend.init();
-    const [readme, settings, templates] = await Promise.all([
+    const [readme, settings] = await Promise.all([
       this.backend.findFile('root', README_NAME),
       this.backend.findFile('root', SETTINGS_NAME),
-      this.backend.listFiles('templates'),
     ]);
     if (!readme) await this.backend.createFile('root', README_NAME, README_CONTENT, MARKDOWN_MIME);
-    if (!settings) {
-      const created = await this.backend.createFile(
-        'root',
-        SETTINGS_NAME,
-        serializeSettings(parseSettings(null).settings),
-        JSON_MIME,
-      );
-      this.settingsFileId = created.id;
-    } else {
+    if (settings) {
       this.settingsFileId = settings.id;
+      return;
     }
-    if (templates.length === 0 && !settings) {
-      // Only seed the example on a brand-new folder, so deleting it sticks.
-      await this.backend.createFile('templates', EXAMPLE_TEMPLATE_NAME, EXAMPLE_TEMPLATE, MARKDOWN_MIME);
+    // Brand-new folder: write default settings and the bundled checklist(s).
+    // Seeding only happens once, so deleting the default checklist sticks.
+    this.settingsFileId = (
+      await this.backend.createFile('root', SETTINGS_NAME, serializeSettings(parseSettings(null).settings), JSON_MIME)
+    ).id;
+    const existing = await this.backend.listFiles('checklists');
+    for (const checklist of DEFAULT_CHECKLISTS) {
+      const name = checklistFileName(checklist);
+      if (!existing.some((f) => f.name === name)) {
+        await this.backend.createFile('checklists', name, serializeChecklist(checklist), JSON_MIME);
+      }
     }
   }
 
@@ -60,8 +47,7 @@ export class ChecklistStore {
 
   async loadSettings(): Promise<{ settings: AppSettings; error?: string }> {
     if (!this.settingsFileId) return parseSettings(null);
-    const text = await this.backend.readText({ id: this.settingsFileId, mimeType: JSON_MIME });
-    return parseSettings(text);
+    return parseSettings(await this.backend.readText({ id: this.settingsFileId, mimeType: JSON_MIME }));
   }
 
   async saveSettings(settings: AppSettings): Promise<void> {
@@ -73,84 +59,95 @@ export class ChecklistStore {
     }
   }
 
-  // ----- templates ----------------------------------------------------------
+  // ----- checklists ---------------------------------------------------------
 
-  async listTemplates(): Promise<TemplateFile[]> {
-    const files = await this.backend.listFiles('templates');
+  async listChecklists(): Promise<ChecklistFile[]> {
+    const files = (await this.backend.listFiles('checklists')).filter((f) => /\.json$/i.test(f.name));
     const result = await Promise.all(
-      files.map(async (file): Promise<TemplateFile | null> => {
-        const format = templateFormat(file);
-        if (!format) return null;
-        const base: TemplateFile = {
+      files.map(async (file): Promise<ChecklistFile> => {
+        const entry: ChecklistFile = {
           id: file.id,
           fileName: file.name,
-          format,
           modifiedTime: file.modifiedTime,
           webViewLink: file.webViewLink,
-          template: null,
+          checklist: null,
         };
         try {
-          const text = await this.backend.readText(file);
-          const fallback = stripExtension(file.name);
-          base.template = format === 'json' ? parseJsonTemplate(text, fallback) : parseMarkdownTemplate(text, fallback);
+          entry.checklist = parseChecklistJson(await this.backend.readText(file), file.name.replace(/\.json$/i, ''));
         } catch (e) {
-          base.error = (e as Error).message;
+          entry.error = (e as Error).message;
         }
-        return base;
+        return entry;
       }),
     );
-    return result.filter((t): t is TemplateFile => t !== null);
-  }
-
-  async readTemplateSource(id: string, format: TemplateFile['format']): Promise<string> {
-    return this.backend.readText({ id, mimeType: format === 'gdoc' ? GOOGLE_DOC_MIME : MARKDOWN_MIME });
-  }
-
-  /** Creates or updates a template file. Returns the file id. */
-  async saveTemplate(id: string | null, fileName: string, content: string): Promise<string> {
-    const mime = /\.json$/i.test(fileName) ? JSON_MIME : MARKDOWN_MIME;
-    if (id) {
-      await this.backend.updateFile(id, { name: fileName, content }, mime);
-      return id;
+    // Two files may declare the same checklist id; keep the first, report the rest.
+    const seen = new Set<string>();
+    for (const entry of result) {
+      if (!entry.checklist) continue;
+      if (seen.has(entry.checklist.id)) {
+        entry.error = `Duplicate checklist id "${entry.checklist.id}" — this file is ignored.`;
+        entry.checklist = null;
+      } else {
+        seen.add(entry.checklist.id);
+      }
     }
-    const existing = await this.backend.findFile('templates', fileName);
-    if (existing) throw new Error(`A template named "${fileName}" already exists.`);
-    return (await this.backend.createFile('templates', fileName, content, mime)).id;
+    return result.sort((a, b) =>
+      (a.checklist?.name ?? a.fileName).localeCompare(b.checklist?.name ?? b.fileName),
+    );
   }
 
-  async deleteTemplate(id: string): Promise<void> {
-    await this.backend.trashFile(id);
+  /** Creates or updates a checklist file. Returns the file id. */
+  async saveChecklist(fileId: string | null, checklist: ChecklistDefinition): Promise<string> {
+    const content = serializeChecklist(checklist);
+    const name = checklistFileName(checklist);
+    const clash = (await this.listChecklists()).find((f) => f.checklist?.id === checklist.id && f.id !== fileId);
+    if (clash) throw new Error(`Another checklist already uses the id "${checklist.id}" (${clash.fileName}).`);
+    if (fileId) {
+      await this.backend.updateFile(fileId, { name, content }, JSON_MIME);
+      return fileId;
+    }
+    return (await this.backend.createFile('checklists', name, content, JSON_MIME)).id;
   }
 
-  // ----- runs ---------------------------------------------------------------
+  async deleteChecklist(fileId: string): Promise<void> {
+    await this.backend.trashFile(fileId);
+  }
 
-  async listRuns(): Promise<RunSummary[]> {
-    const files = await this.backend.listFiles('runs');
+  // ----- sessions -----------------------------------------------------------
+
+  async listSessions(): Promise<SessionSummary[]> {
+    const files = await this.backend.listFiles('sessions');
     return files
       .filter((f) => /\.md$/i.test(f.name))
-      .map((f) => summaryFromMetadata(f.id, f.name, f.appProperties, f.webViewLink))
+      .map((f) => summaryFromMetadata(f.id, f.name, f.appProperties))
       .sort((a, b) => (b.startedAt || '').localeCompare(a.startedAt || ''));
   }
 
-  async loadRun(id: string): Promise<ChecklistRun> {
-    const text = await this.backend.readText({ id, mimeType: MARKDOWN_MIME });
-    return parseRun(text, id);
+  async loadSession(id: string): Promise<ChecklistSession> {
+    return parseSession(await this.backend.readText({ id, mimeType: MARKDOWN_MIME }), id);
   }
 
-  /** Writes the run file (creating it on first save). File name follows the status. */
-  async saveRun(run: ChecklistRun, settings: AppSettings): Promise<ChecklistRun> {
-    const content = serializeRun(run, settings);
-    const name = runFileName(run);
-    const appProperties = runMetadata(run, settings);
-    if (run.id) {
-      await this.backend.updateFile(run.id, { name, content, appProperties }, MARKDOWN_MIME);
-      return run;
+  /** Writes the session file (creating it on first save). The file name follows the status. */
+  async saveSession(session: ChecklistSession): Promise<ChecklistSession> {
+    const content = serializeSession(session);
+    const name = sessionFileName(session);
+    const appProperties = sessionMetadata(session);
+    if (session.id) {
+      await this.backend.updateFile(session.id, { name, content, appProperties }, MARKDOWN_MIME);
+      return session;
     }
-    const created = await this.backend.createFile('runs', name, content, MARKDOWN_MIME, appProperties);
-    return { ...run, id: created.id };
+    const created = await this.backend.createFile('sessions', name, content, MARKDOWN_MIME, appProperties);
+    return { ...session, id: created.id };
   }
 
-  async deleteRun(id: string): Promise<void> {
+  async deleteSession(id: string): Promise<void> {
     await this.backend.trashFile(id);
+  }
+
+  /** "Remove all previous checklists" — moves every session file to the trash. */
+  async deleteAllSessions(): Promise<number> {
+    const files = await this.backend.listFiles('sessions');
+    for (const f of files) await this.backend.trashFile(f.id);
+    return files.length;
   }
 }

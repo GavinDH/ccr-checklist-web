@@ -42,7 +42,7 @@ export class DemoBackend implements FileBackend {
       .filter((f) => f.folder === folder)
       .map((f) => this.info(f));
     files.sort((a, b) => a.name.localeCompare(b.name));
-    if (folder === 'runs') files.reverse();
+    if (folder === 'sessions') files.reverse();
     return files;
   }
 

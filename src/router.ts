@@ -1,29 +1,33 @@
 import { useEffect, useState } from 'react';
 
 /*
- * Tiny hash-based router: URLs look like `#/run/<id>`. Hash routing works on
- * every static host (GitHub Pages, Netlify, S3, ...) without rewrite rules.
+ * Tiny hash-based router: URLs look like `#/session/<id>`. Hash routing works
+ * on every static host (GitHub Pages, Netlify, S3, ...) without rewrite rules.
+ * Screens mirror the native app: Home, Checklists, Settings, Start, Session,
+ * and the checklist editor (the native "Checklist Admin").
  */
 
 export type Route =
   | { name: 'home' }
-  | { name: 'history' }
-  | { name: 'run'; id: string }
-  | { name: 'templates' }
-  | { name: 'template-edit'; id: string | null }
+  | { name: 'checklists'; message?: string }
+  | { name: 'checklist-edit'; fileId: string | null }
+  | { name: 'start' }
+  | { name: 'session'; id: string }
   | { name: 'settings' };
 
 export function parseRoute(hash: string): Route {
-  const parts = hash.replace(/^#\/?/, '').split('/').filter(Boolean).map(decodeURIComponent);
+  const [path, query = ''] = hash.replace(/^#\/?/, '').split('?');
+  const parts = path.split('/').filter(Boolean).map(decodeURIComponent);
+  const params = new URLSearchParams(query);
   switch (parts[0]) {
-    case 'history':
-      return { name: 'history' };
-    case 'run':
-      return parts[1] ? { name: 'run', id: parts[1] } : { name: 'home' };
-    case 'templates':
-      if (parts[1] === 'new') return { name: 'template-edit', id: null };
-      if (parts[1] === 'edit' && parts[2]) return { name: 'template-edit', id: parts[2] };
-      return { name: 'templates' };
+    case 'checklists':
+      if (parts[1] === 'new') return { name: 'checklist-edit', fileId: null };
+      if (parts[1] === 'edit' && parts[2]) return { name: 'checklist-edit', fileId: parts[2] };
+      return { name: 'checklists', message: params.get('message') ?? undefined };
+    case 'start':
+      return { name: 'start' };
+    case 'session':
+      return parts[1] ? { name: 'session', id: parts[1] } : { name: 'home' };
     case 'settings':
       return { name: 'settings' };
     default:
@@ -35,21 +39,25 @@ export function href(route: Route): string {
   switch (route.name) {
     case 'home':
       return '#/';
-    case 'history':
-      return '#/history';
-    case 'run':
-      return `#/run/${encodeURIComponent(route.id)}`;
-    case 'templates':
-      return '#/templates';
-    case 'template-edit':
-      return route.id ? `#/templates/edit/${encodeURIComponent(route.id)}` : '#/templates/new';
+    case 'checklists':
+      return route.message ? `#/checklists?${new URLSearchParams({ message: route.message })}` : '#/checklists';
+    case 'checklist-edit':
+      return route.fileId ? `#/checklists/edit/${encodeURIComponent(route.fileId)}` : '#/checklists/new';
+    case 'start':
+      return '#/start';
+    case 'session':
+      return `#/session/${encodeURIComponent(route.id)}`;
     case 'settings':
       return '#/settings';
   }
 }
 
-export function navigate(route: Route) {
-  window.location.hash = href(route);
+export function navigate(route: Route, opts: { replace?: boolean } = {}) {
+  if (opts.replace) {
+    window.location.replace(href(route));
+  } else {
+    window.location.hash = href(route);
+  }
 }
 
 export function useRoute(): Route {
