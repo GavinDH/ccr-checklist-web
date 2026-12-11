@@ -1,4 +1,4 @@
-import { GOOGLE_DOC_MIME, type FileBackend, type FileInfo, type FileUpdate, type FolderKey } from './FileBackend';
+import { type FileBackend, type FileInfo, type FileUpdate, type FolderKey } from './FileBackend';
 
 const API = 'https://www.googleapis.com/drive/v3';
 const UPLOAD = 'https://www.googleapis.com/upload/drive/v3';
@@ -32,7 +32,8 @@ function q(value: string): string {
 }
 
 /**
- * Google Drive REST v3 backend. All calls go straight from the browser to
+ * Google Drive REST v3 backend. It uses the `drive.file` scope, so every query
+ * only ever sees files and folders this app created. All calls go straight from the browser to
  * Google using the user's OAuth access token — there is no server.
  */
 export class DriveBackend implements FileBackend {
@@ -133,11 +134,6 @@ export class DriveBackend implements FileBackend {
   }
 
   async readText(file: Pick<FileInfo, 'id' | 'mimeType'>): Promise<string> {
-    if (file.mimeType === GOOGLE_DOC_MIME) {
-      // Google Docs are exported as Markdown and parsed like a .md template.
-      const res = await this.request(`${API}/files/${file.id}/export?mimeType=${encodeURIComponent('text/markdown')}`);
-      return res.text();
-    }
     const res = await this.request(`${API}/files/${file.id}?alt=media`);
     return res.text();
   }

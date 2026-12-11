@@ -1,19 +1,49 @@
+import { useRef, useState } from 'react';
 import { useApp } from '../AppContext';
 import { EmptyState, Loading, Toggle } from '../components/ui';
 import { useLoad } from '../hooks';
+import { parseChecklistJson } from '../lib/checklists';
 import { formatDateTime } from '../lib/sessionFile';
 import { href } from '../router';
 
 /**
  * Mirrors the native Checklists tab ("Available CCR checklists" with an enable
  * switch per rebreather). Checklists come from the Checklists folder in Drive,
- * so every user can add, edit and delete their own.
+ * so every user can add, import, edit and delete their own. With the
+ * `drive.file` scope the app only sees files it created, so files from the
+ * user's computer come in through the Import button.
  */
 export function ChecklistsPage({ message }: { message?: string }) {
   const { store, settings, updateSettings, reportError } = useApp();
   const { data: files, loading, reload } = useLoad(() => store.listChecklists(), [store]);
   const folderUrl = store.backend.folderUrl('checklists');
   const enabled = new Set(settings.enabledChecklists);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [importMessage, setImportMessage] = useState<{ ok: boolean; text: string } | null>(null);
+
+  const importFiles = async (list: FileList | null) => {
+    if (!list?.length) return;
+    const done: string[] = [];
+    const failed: string[] = [];
+    for (const file of Array.from(list)) {
+      try {
+        const checklist = parseChecklistJson(await file.text(), file.name.replace(/\.json$/i, ''));
+        if (checklist.items.length === 0) throw new Error('it has no checklist items');
+        await store.saveChecklist(null, { ...checklist, updatedAt: new Date().toISOString() });
+        done.push(checklist.name);
+      } catch (e) {
+        failed.push(`${file.name}: ${(e as Error).message}`);
+      }
+    }
+    if (fileInput.current) fileInput.current.value = '';
+    setImportMessage({
+      ok: failed.length === 0,
+      text: [done.length ? `Imported: ${done.join(', ')}.` : '', failed.length ? `Not imported — ${failed.join('; ')}` : '']
+        .filter(Boolean)
+        .join(' '),
+    });
+    await reload();
+  };
 
   const setEnabled = (id: string, on: boolean) => {
     const next = settings.enabledChecklists.filter((x) => x !== id);
@@ -40,7 +70,8 @@ export function ChecklistsPage({ message }: { message?: string }) {
           <h1>Available CCR checklists</h1>
           <p className="muted">
             Enable the rebreather checklist you intend to use. Checklists are JSON files in the <strong>Checklists</strong>{' '}
-            folder of your Drive — create your own here or directly in Drive.
+            folder of your Drive. Create your own with <em>New checklist</em>, or add a <code>.json</code> file from
+            your computer with <em>Import</em>.
           </p>
         </div>
         <div className="row">
@@ -52,11 +83,23 @@ export function ChecklistsPage({ message }: { message?: string }) {
           <button className="btn small ghost" onClick={() => void reload()}>
             ↻ Refresh
           </button>
+          <button className="btn small" onClick={() => fileInput.current?.click()}>
+            ⬆ Import
+          </button>
+          <input
+            ref={fileInput}
+            type="file"
+            accept=".json,application/json"
+            multiple
+            hidden
+            onChange={(e) => void importFiles(e.target.files)}
+          />
           <a className="btn small primary" href={href({ name: 'checklist-edit', fileId: null })}>
             + New checklist
           </a>
         </div>
       </div>
+      {importMessage && <div className={`callout ${importMessage.ok ? 'success' : 'danger'}`}>{importMessage.text}</div>}
 
       {loading || !files ? (
         <Loading label="Loading checklists…" />

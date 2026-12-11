@@ -27,7 +27,16 @@ the session. You can ignore it when reading, but please don't edit it.
 
 ## Writing your own checklist
 
-Use the checklist editor in the app, or create a \`.json\` file in \`Checklists/\`:
+Use the checklist editor in the app, or write a \`.json\` file and add it with
+the **Import** button on the app's Checklists page.
+
+The app only has access to files it created itself (Google's \`drive.file\`
+permission). It can't see files you upload or create directly in this folder
+in Drive; use the **Import** button instead. You *can* open and edit the files
+the app created (such as the checklist \`.json\` files or \`settings.json\`)
+directly in Drive, and the app will pick up the changes.
+
+Example:
 
 \`\`\`json
 {

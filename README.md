@@ -10,7 +10,7 @@ the native app's PHP/MySQL backend and on-device SQLite database.
 
 - **Checklist definitions** are JSON files in a `Checklists` folder (same
   format as the native app's `ChecklistDefinition`). Every user can create and
-  edit their own, in the app's checklist editor or directly in Drive.
+  edit their own in the app's checklist editor, or import a `.json` file.
 - **Every session you start** is saved as a readable Markdown file in a
   `Sessions` folder. The file is updated on every confirmed check and renamed
   with its status (`ONGOING` → `COMPLETED` / `ABANDONED`).
@@ -29,7 +29,7 @@ The build output is a static site (`dist/`) that can be hosted anywhere.
 | Native app | Web app |
 | --- | --- |
 | **Home**: checklist history, *Start New CCR Checklist* | Same. History comes from the `Sessions` folder in Drive |
-| **Checklists**: enable the rebreather checklist you use | Same. The enabled list is stored in `settings.json`; checklists are add/edit/delete-able |
+| **Checklists**: enable the rebreather checklist you use | Same. The enabled list is stored in `settings.json`; checklists can be added, imported, edited and deleted |
 | **Start**: pick rebreather + mode (*Guided*: one enforced step at a time; *Regular*: full checklist, any order) | Same |
 | **Session**: confirm each check (timestamped), cell mV in air / oxygen, linearity worksheet (`air mV / 0.21`, ±threshold warning, never blocking), auto-complete when all checks are done, *Mark Session Abandoned* | Same, plus optional notes and value inputs (`input` items), saved to Drive after every confirmation |
 | **Settings**: light/dark theme, cell deviation threshold (default 5%, 1–25), safety disclaimer, remove all previous checklists, app info | Same, plus diver name and Drive folder info |
@@ -94,6 +94,9 @@ account and therefore has their own checklists and history.
   with the same `groupId`.
 - `input` (optional): `{ "type": "number" | "text" | "choice", "label", "unit", "options", "validationRules" }`.
   Validation rules (`min`, `max`, `range`, `regex`, `required`) produce warnings only.
+- Add a hand-written file with **Import** on the Checklists page. Files
+  uploaded straight into Drive aren't visible to the app (see the note on the
+  `drive.file` scope below).
 - The app tolerates hand-written files: missing ids are generated, and unknown
   fields are ignored. Broken files are listed with the error instead of crashing.
 
@@ -125,7 +128,7 @@ The app needs an OAuth **Client ID**. It never needs a client secret.
 3. **Configure the OAuth consent screen** (*Google Auth Platform → Branding /
    Audience / Data access*):
    - User type: **External** (or *Internal* for a Google Workspace organisation).
-   - Add the scope `https://www.googleapis.com/auth/drive`.
+   - Add the scope `https://www.googleapis.com/auth/drive.file`.
    - While the app is in *Testing*, add every Google account that will use it
      under **Test users** (up to 100).
 4. **Create the client:** *Clients → Create client → Web application*.
@@ -138,12 +141,19 @@ The app needs an OAuth **Client ID**. It never needs a client secret.
    - paste it in the app's *Connection settings* on the sign-in page. It is
      then stored in that browser only.
 
-> **Why the full `drive` scope?** The narrower `drive.file` scope only lets an
-> app see files it created itself. Checklist files that you create or upload
-> in Drive by hand would be invisible to the app. The app only reads and writes inside
-> its own folder. Google treats `drive` as a *restricted* scope: in *Testing*
-> mode it works for the listed test users. Publishing the app to the general
-> public would require Google's verification.
+> **About the `drive.file` scope.** The app can only access files it created
+> itself: its folder, `settings.json`, checklists and sessions. It never sees
+> the rest of your Drive. Google classes `drive.file` as non-sensitive, so it
+> needs no paid security assessment. While in *Testing* mode, sign-in is
+> limited to the listed test users; publishing to everyone only needs the free
+> brand verification.
+>
+> The flip side: files you upload or create *directly* in Drive are invisible
+> to the app. Create checklists in the app's editor, or add a `.json` file with
+> the **Import** button on the Checklists page. Files the app created *can* be
+> edited directly in Drive, and the app picks up the changes. Signing in on
+> another device or browser with the same Google account and the same Client ID
+> gives access to the same files.
 
 ---
 

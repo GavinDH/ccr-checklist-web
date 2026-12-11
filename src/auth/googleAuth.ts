@@ -6,11 +6,12 @@
  */
 
 /**
- * Full Drive access is needed so the app can read checklist templates that
- * you create yourself in Drive (the narrower `drive.file` scope only covers
- * files created by the app). The app only touches its own root folder.
+ * `drive.file` only gives the app access to files it created itself (its
+ * folder, settings, checklists and sessions) — never to the rest of the
+ * user's Drive. Google treats it as a non-sensitive scope, so no paid
+ * security assessment is needed to publish the app.
  */
-export const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive';
+export const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
 
 const GIS_SRC = 'https://accounts.google.com/gsi/client';
 const TOKEN_KEY = 'ccr-google-token';

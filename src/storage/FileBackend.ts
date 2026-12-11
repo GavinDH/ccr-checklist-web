@@ -1,8 +1,6 @@
 /** The three places the app reads from / writes to inside the root folder. */
 export type FolderKey = 'root' | 'checklists' | 'sessions';
 
-export const GOOGLE_DOC_MIME = 'application/vnd.google-apps.document';
-
 export interface FileInfo {
   id: string;
   name: string;
