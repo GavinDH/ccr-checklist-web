@@ -198,8 +198,9 @@ The app is a static site. Any host works. Remember to add the host's origin
 to the OAuth client's **Authorised JavaScript origins**.
 
 - **GitHub Pages:** enable *Settings → Pages → Source: GitHub Actions*,
-  optionally add a repository *variable* `GOOGLE_CLIENT_ID`, then run the
-  **Deploy to GitHub Pages** workflow from the Actions tab. (Pages on a private
+  and optionally add a repository *variable* `GOOGLE_CLIENT_ID`. The **Deploy
+  to GitHub Pages** workflow then publishes the app on every push to `main`;
+  you can also run it by hand from the Actions tab. (Pages on a private
   repository needs a paid GitHub plan.)
 - **Netlify / Cloudflare Pages / Vercel:** build command `npm run build`,
   output directory `dist`, environment variable `VITE_GOOGLE_CLIENT_ID`.

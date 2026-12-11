@@ -1,10 +1,13 @@
-# Builds the app and publishes it to GitHub Pages.
+# Builds the app and publishes it to GitHub Pages on every push to main
+# (and on demand from the Actions tab).
 # One-time setup: Settings → Pages → Source: "GitHub Actions", and optionally a
 # repository variable GOOGLE_CLIENT_ID (Settings → Secrets and variables →
-# Actions → Variables). Then run this workflow from the Actions tab.
+# Actions → Variables).
 name: Deploy to GitHub Pages
 
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
