@@ -137,6 +137,6 @@ export const DEFAULT_CELL_THRESHOLD = 5;
 export const DEFAULT_SETTINGS: AppSettings = {
   enabledChecklists: [],
   cellDeviationThreshold: DEFAULT_CELL_THRESHOLD,
-  theme: 'dark',
+  theme: 'light',
   diverName: '',
 };

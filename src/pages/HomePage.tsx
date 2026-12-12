@@ -1,7 +1,9 @@
+import { Calendar, ChevronRight, ClipboardList, FolderOpen, Play, RefreshCw, User } from 'lucide-react';
 import { useApp } from '../AppContext';
-import { EmptyState, Loading, StatusBadge } from '../components/ui';
+import { EmptyState, Group, Loading, PageHeader, StatusPill } from '../components/ui';
 import { useLoad } from '../hooks';
 import { formatDateTime } from '../lib/sessionFile';
+import type { SessionSummary } from '../lib/types';
 import { href, navigate } from '../router';
 
 /** Mirrors the native Home tab: checklist history + "Start New CCR Checklist". */
@@ -22,81 +24,90 @@ export function HomePage() {
   const history = sessions?.filter((s) => s.status !== 'ongoing') ?? [];
 
   return (
-    <div className="stack page-with-footer">
-      <div className="page-head">
-        <span className="page-icon" aria-hidden>
-          📋
-        </span>
-        <div>
-          <h1>CCR Checklist History</h1>
-          <p className="muted">Safety-focused pre-dive checklist control.</p>
-        </div>
-        <div className="row">
-          {sessionsUrl && (
-            <a className="btn small ghost" href={sessionsUrl} target="_blank" rel="noreferrer">
-              📁 Sessions folder
-            </a>
-          )}
-          <button className="btn small ghost" onClick={() => void reload()} title="Refresh">
-            ↻ Refresh
-          </button>
-        </div>
-      </div>
+    <>
+      <PageHeader
+        title="History"
+        subtitle="Your timestamped pre-dive checks."
+        actions={
+          <>
+            {sessionsUrl && (
+              <a
+                className="icon-btn surface"
+                href={sessionsUrl}
+                target="_blank"
+                rel="noreferrer"
+                aria-label="Open sessions folder in Drive"
+                title="Sessions folder"
+              >
+                <FolderOpen size={18} />
+              </a>
+            )}
+            <button className="icon-btn surface" onClick={() => void reload()} aria-label="Refresh" title="Refresh">
+              <RefreshCw size={18} />
+            </button>
+          </>
+        }
+      />
 
       {loading || !sessions ? (
         <Loading label="Loading checklist history…" />
       ) : sessions.length === 0 ? (
-        <EmptyState title="No sessions recorded" body="Completed and ongoing checklist sessions will appear here." />
+        <EmptyState
+          icon={<ClipboardList size={28} />}
+          title="No sessions yet"
+          body="Start your first pre-dive checklist. Completed and ongoing sessions will appear here."
+        />
       ) : (
         <>
           {ongoing.length > 0 && (
-            <section className="stack-sm">
-              <h2>Ongoing</h2>
+            <Group title="In progress">
               {ongoing.map((s) => (
-                <SessionRow key={s.id} {...s} />
+                <SessionRow key={s.id} session={s} resume />
               ))}
-            </section>
+            </Group>
           )}
           {history.length > 0 && (
-            <section className="stack-sm">
-              {ongoing.length > 0 && <h2>History</h2>}
+            <Group title="Previous checklists">
               {history.map((s) => (
-                <SessionRow key={s.id} {...s} />
+                <SessionRow key={s.id} session={s} />
               ))}
-            </section>
+            </Group>
           )}
         </>
       )}
 
       <div className="footer-action">
-        <button className="btn primary xl" onClick={handleStart}>
-          ▶ Start New CCR Checklist
+        <button className="btn primary lg block" onClick={handleStart}>
+          <Play size={20} fill="currentColor" /> Start New Checklist
         </button>
       </div>
-    </div>
+    </>
   );
 }
 
-function SessionRow(props: {
-  id: string;
-  checklistName: string;
-  status: 'ongoing' | 'completed' | 'abandoned';
-  startedAt: string;
-  completedAt: string | null;
-  progress: string;
-  diver: string;
-}) {
+function SessionRow({ session, resume }: { session: SessionSummary; resume?: boolean }) {
   return (
-    <a className="card session-row" href={href({ name: 'session', id: props.id })}>
-      <div>
-        <strong className="lg">{props.checklistName}</strong>
-        <div className="muted">
-          {formatDateTime(props.completedAt || props.startedAt)}
-          {props.progress && ` · ${props.progress}`}
-          {props.diver && ` · ${props.diver}`}
-        </div>
+    <a className="session-card" href={href({ name: 'session', id: session.id })}>
+      <div className="session-card-top">
+        <strong className="ellipsis">{session.checklistName}</strong>
+        <StatusPill status={session.status} />
       </div>
-      <StatusBadge status={props.status} />
+      <div className="session-meta">
+        <span>
+          <Calendar size={14} /> {formatDateTime(resume ? session.startedAt : session.completedAt || session.startedAt)}
+        </span>
+        {session.progress && <span>{session.progress}</span>}
+        {session.diver && (
+          <span>
+            <User size={14} /> {session.diver}
+          </span>
+        )}
+      </div>
+      {resume && (
+        <span className="link-btn small">
+          Resume checklist <ChevronRight size={16} />
+        </span>
+      )}
     </a>
   );
 }

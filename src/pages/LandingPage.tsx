@@ -1,4 +1,6 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
+import { ChevronDown, ChevronRight, Clock, FileText, FolderLock, ShieldCheck } from 'lucide-react';
+import { AppMark } from '../components/ui';
 import {
   BUILD_CLIENT_ID,
   DEFAULT_ROOT_FOLDER,
@@ -30,74 +32,97 @@ export function LandingPage({ busy, error, onConnect }: Props) {
 
   return (
     <div className="landing">
-      <div className="card landing-card">
-        <h1>
-          <span className="brand-icon" aria-hidden>
-            ✓
-          </span>{' '}
-          CCR Checklist
-        </h1>
-        <p className="lead">
-          Safety-focused, timestamped pre-dive checklists for closed-circuit rebreathers. Your{' '}
-          <strong>Google Drive</strong> is the only backend: checklists, settings and every session you run are stored
-          as readable files in one Drive folder.
-        </p>
+      <div className="landing-inner">
+        <div className="landing-hero">
+          <AppMark size={64} />
+          <h1>CCR Checklist</h1>
+          <p className="lead">Safety-focused, timestamped pre-dive checklists for closed-circuit rebreathers.</p>
+        </div>
 
-        <button className="btn primary big" disabled={!!busy || !canConnect} onClick={connectDrive}>
-          <GoogleLogo /> Sign in with Google
-        </button>
-        {!canConnect && <p className="muted small">Enter a Google OAuth Client ID below first.</p>}
+        <div className="card features">
+          <Feature icon={<Clock size={20} />} title="Every step timestamped" text="Guided or free order, with cell mV and linearity checks." />
+          <Feature icon={<FolderLock size={20} />} title="Your Drive is the backend" text="Checklists, settings and history live in one folder you own." />
+          <Feature icon={<FileText size={20} />} title="Readable without the app" text="Each session is a plain Markdown file you can open anywhere." />
+        </div>
 
-        <button className="link-btn" onClick={() => setShowAdvanced((v) => !v)}>
-          {showAdvanced ? '▾' : '▸'} Connection settings
-        </button>
-        {showAdvanced && (
-          <div className="advanced">
-            {!BUILD_CLIENT_ID && (
+        <div className="landing-card">
+          <button className="btn lg block google-btn" disabled={!!busy || !canConnect} onClick={connectDrive}>
+            <GoogleLogo /> Continue with Google
+          </button>
+          {!canConnect && <p className="muted small center">Enter a Google OAuth Client ID under Connection settings first.</p>}
+          {busy && (
+            <p className="inline-icon muted small" style={{ justifyContent: 'center' }}>
+              <span className="spinner" style={{ width: 14, height: 14, borderWidth: 2 }} /> {busy}
+            </p>
+          )}
+          {error && (
+            <div className="callout danger" role="alert">
+              {error}
+            </div>
+          )}
+
+          <div className="divider">or</div>
+          <button className="btn tinted lg block" disabled={!!busy} onClick={() => onConnect('demo')}>
+            Try the demo
+          </button>
+          <p className="muted tiny" style={{ textAlign: 'center' }}>
+            Demo data stays in this browser only.
+          </p>
+        </div>
+
+        <div className="card stack-sm" style={{ padding: 16 }}>
+          <button className="link-btn" style={{ color: 'var(--text)' }} onClick={() => setShowAdvanced((v) => !v)}>
+            {showAdvanced ? <ChevronDown size={18} /> : <ChevronRight size={18} />} Connection settings
+          </button>
+          {showAdvanced && (
+            <div className="advanced">
+              {!BUILD_CLIENT_ID && (
+                <label className="field">
+                  <span>Google OAuth Client ID</span>
+                  <input
+                    value={clientId}
+                    onChange={(e) => setClientIdState(e.target.value)}
+                    placeholder="1234567890-abc.apps.googleusercontent.com"
+                    spellCheck={false}
+                  />
+                  <small>
+                    Create one in Google Cloud Console (APIs &amp; Services → Credentials → OAuth client ID → Web
+                    application) and add <code>{window.location.origin}</code> as an authorised JavaScript origin. See
+                    the README for step-by-step instructions.
+                  </small>
+                </label>
+              )}
               <label className="field">
-                <span>Google OAuth Client ID</span>
-                <input
-                  value={clientId}
-                  onChange={(e) => setClientIdState(e.target.value)}
-                  placeholder="1234567890-abc.apps.googleusercontent.com"
-                  spellCheck={false}
-                />
-                <small className="muted">
-                  Create one in Google Cloud Console (APIs &amp; Services → Credentials → OAuth client ID → Web
-                  application) and add <code>{window.location.origin}</code> as an authorised JavaScript origin. See
-                  the README for step-by-step instructions.
+                <span>Drive folder name</span>
+                <input value={folder} onChange={(e) => setFolder(e.target.value)} placeholder={DEFAULT_ROOT_FOLDER} />
+                <small>
+                  Created in the root of your My Drive if it doesn&apos;t exist yet. Use a different name to keep
+                  separate sets of checklists.
                 </small>
               </label>
-            )}
-            <label className="field">
-              <span>Drive folder name</span>
-              <input value={folder} onChange={(e) => setFolder(e.target.value)} placeholder={DEFAULT_ROOT_FOLDER} />
-              <small className="muted">
-                Created in the root of your My Drive if it doesn't exist yet. Use a different name to keep separate
-                sets of checklists.
-              </small>
-            </label>
-          </div>
-        )}
+            </div>
+          )}
+        </div>
 
-        {busy && <p className="status">⏳ {busy}</p>}
-        {error && (
-          <p className="status error" role="alert">
-            {error}
-          </p>
-        )}
+        <p className="muted tiny inline-icon" style={{ alignItems: 'flex-start', padding: '0 4px' }}>
+          <ShieldCheck size={16} />
+          <span>
+            A support tool only. You are always responsible for your own rebreather setup and safety checks; follow
+            manufacturer procedures and certified training practices.
+          </span>
+        </p>
+      </div>
+    </div>
+  );
+}
 
-        <hr />
-        <p className="muted small">
-          This app is a support tool only. The user is always responsible for their own rebreather setup and safety
-          checks; always follow manufacturer procedures and certified training practices.
-        </p>
-        <p className="muted small">
-          Just looking? <button className="link-btn inline" disabled={!!busy} onClick={() => onConnect('demo')}>
-            Try the demo
-          </button>{' '}
-          — data stays in this browser only.
-        </p>
+function Feature(props: { icon: ReactNode; title: string; text: string }) {
+  return (
+    <div className="feature">
+      <span className="row-icon tone-accent">{props.icon}</span>
+      <div>
+        <strong>{props.title}</strong>
+        <span className="muted small">{props.text}</span>
       </div>
     </div>
   );

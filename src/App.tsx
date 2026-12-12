@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ClipboardCheck, FolderOpen, Home, ListChecks, Settings, X } from 'lucide-react';
+import { AppMark, Modal } from './components/ui';
 import { AppContext, useApp, type AppContextValue } from './AppContext';
 import { forgetToken, signIn, signOut, storedToken } from './auth/googleAuth';
 import { getClientId, getLastMode, getRootFolderName, setLastMode, type Mode } from './config';
@@ -39,7 +41,7 @@ export default function App() {
 
   useEffect(() => {
     const stored = localStorage.getItem(THEME_KEY);
-    const system = window.matchMedia?.('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+    const system = window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
     applyTheme(stored === 'light' || stored === 'dark' ? stored : system);
   }, []);
 
@@ -142,24 +144,24 @@ export default function App() {
     <AppContext.Provider value={ctx}>
       <Shell />
       {expired && (
-        <div className="modal-backdrop">
-          <div className="modal" role="dialog" aria-modal="true">
-            <h2>Session expired</h2>
-            <p>Your Google sign-in has expired (they last about an hour). Reconnect to keep saving to Drive.</p>
-            <p className="muted">Unsaved changes are kept on this page and will be saved after reconnecting.</p>
-            <div className="row end">
-              <button className="btn primary" onClick={() => void reconnect()}>
-                Reconnect to Google
-              </button>
-            </div>
-          </div>
-        </div>
+        <Modal
+          title="Session expired"
+          onClose={() => undefined}
+          footer={
+            <button className="btn primary" onClick={() => void reconnect()}>
+              Reconnect to Google
+            </button>
+          }
+        >
+          <p>Your Google sign-in has expired (they last about an hour). Reconnect to keep saving to Drive.</p>
+          <p className="small">Unsaved changes are kept on this page and will be saved after reconnecting.</p>
+        </Modal>
       )}
       {error && (
-        <div className="toast error" role="alert">
+        <div className="toast" role="alert">
           <span>{error}</span>
-          <button className="btn small" onClick={() => setError(null)}>
-            Dismiss
+          <button className="icon-btn" onClick={() => setError(null)} aria-label="Dismiss">
+            <X size={18} />
           </button>
         </div>
       )}
@@ -167,16 +169,22 @@ export default function App() {
   );
 }
 
+const TABS = [
+  { label: 'Home', icon: Home, route: 'home' as const, match: ['home'] },
+  { label: 'Checklists', icon: ListChecks, route: 'checklists' as const, match: ['checklists'] },
+  { label: 'Settings', icon: Settings, route: 'settings' as const, match: ['settings'] },
+];
+
+/** Routes that are focused flows: no tab bar, a back link instead (like a pushed screen on iOS). */
+const FOCUSED_ROUTES = new Set(['start', 'session', 'checklist-edit']);
+/** Routes that pin a primary action to the bottom of the screen. */
+const FOOTER_ROUTES = new Set(['home', 'start', 'checklist-edit']);
+
 function Shell() {
   const route = useRoute();
-  const { settingsError, store, userName } = useApp();
+  const { settingsError, store } = useApp();
   const driveUrl = store.backend.folderUrl('root');
-
-  const nav: Array<[string, string, string, boolean]> = [
-    ['Home', '🏠', href({ name: 'home' }), route.name === 'home' || route.name === 'session' || route.name === 'start'],
-    ['Checklists', '📋', href({ name: 'checklists' }), route.name === 'checklists' || route.name === 'checklist-edit'],
-    ['Settings', '⚙️', href({ name: 'settings' }), route.name === 'settings'],
-  ];
+  const showTabs = !FOCUSED_ROUTES.has(route.name);
 
   let page;
   switch (route.name) {
@@ -201,39 +209,56 @@ function Shell() {
   }
 
   return (
-    <div className="app">
-      <header className="topbar">
-        <a className="brand" href="#/">
-          <span className="brand-icon" aria-hidden>
-            ✓
-          </span>{' '}
-          CCR Checklist
-        </a>
-        <nav>
-          {nav.map(([label, icon, link, active]) => (
-            <a key={label} href={link} className={active ? 'active' : ''}>
-              <span aria-hidden>{icon}</span> {label}
-            </a>
-          ))}
-        </nav>
-        <div className="account">
+    <div className={`app ${showTabs ? 'has-tabbar' : ''}`}>
+      <header className="appbar">
+        <div className="appbar-inner">
+          <a className="brand" href="#/">
+            <AppMark size={28} />
+            CCR Checklist
+          </a>
+          <span className="spacer" />
           {store.backend.kind === 'demo' ? (
-            <span className="badge warn" title="Data is only stored in this browser">
-              Demo mode
+            <span className="chip warn" title="Data is only stored in this browser">
+              <ClipboardCheck size={14} /> Demo
             </span>
           ) : (
             driveUrl && (
-              <a className="badge" href={driveUrl} target="_blank" rel="noreferrer" title="Open the folder in Google Drive">
-                📁 Drive
+              <a className="chip" href={driveUrl} target="_blank" rel="noreferrer" title="Open the folder in Google Drive">
+                <FolderOpen size={14} /> Drive
               </a>
             )
           )}
-          <span className="muted user">{userName}</span>
         </div>
       </header>
-      {settingsError && <div className="banner error">{settingsError} Default settings are used.</div>}
-      <main className="content">{page}</main>
+      {settingsError && (
+        <div className="banner">
+          <div className="callout danger">{settingsError} Default settings are used.</div>
+        </div>
+      )}
+      <main className={`content ${FOOTER_ROUTES.has(route.name) ? 'has-footer' : ''}`}>{page}</main>
+      {showTabs && (
+        <nav className="tabbar" aria-label="Main">
+          <div className="tabbar-inner">
+            {TABS.map((tab) => {
+              const active = tab.match.includes(route.name);
+              const Icon = tab.icon;
+              return (
+                <a
+                  key={tab.label}
+                  href={href({ name: tab.route } as Parameters<typeof href>[0])}
+                  className={`tab ${active ? 'active' : ''}`}
+                  aria-current={active ? 'page' : undefined}
+                >
+                  <span className="tab-icon">
+                    <Icon size={22} strokeWidth={active ? 2.4 : 2} />
+                  </span>
+                  {tab.label}
+                </a>
+              );
+            })}
+          </div>
+        </nav>
+      )}
     </div>
   );
 }
-

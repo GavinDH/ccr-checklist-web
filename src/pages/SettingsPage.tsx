@@ -1,6 +1,21 @@
 import { useState } from 'react';
 import { useApp } from '../AppContext';
-import { Modal, Toggle } from '../components/ui';
+import {
+  Cloud,
+  ExternalLink,
+  FolderOpen,
+  Gauge,
+  Info,
+  LogOut,
+  Moon,
+  RefreshCw,
+  ShieldAlert,
+  Sun,
+  Trash2,
+  User,
+  Waves,
+} from 'lucide-react';
+import { Group, Modal, PageHeader, Row, Segmented } from '../components/ui';
 import { getRootFolderName } from '../config';
 import { clampThreshold } from '../lib/settings';
 
@@ -58,128 +73,129 @@ export function SettingsPage() {
   };
 
   return (
-    <div className="stack">
-      <div className="page-head">
-        <div>
-          <h1>Settings</h1>
-          <p className="muted">
-            Stored in <code>settings.json</code> in your Drive folder — you can also edit that file directly.
-          </p>
-        </div>
-        <button className="btn small ghost" onClick={() => void reloadFromDrive()}>
-          ↻ Reload from Drive
-        </button>
-      </div>
-      {reloadMessage && <div className="callout">{reloadMessage}</div>}
-
-      <section className="card stack-sm">
-        <h2>☁️ Google Drive storage</h2>
-        {isDrive ? (
-          <p>
-            Signed in as <strong>{userName}</strong>. Folder: <strong>{getRootFolderName()}</strong>{' '}
-            {rootUrl && (
-              <a href={rootUrl} target="_blank" rel="noreferrer">
-                (open in Drive ↗)
-              </a>
-            )}
-          </p>
-        ) : (
-          <p>Demo mode: everything is stored in this browser only. Sign out and sign in with Google to use Drive.</p>
-        )}
-        <div>
-          <button className="btn outline" onClick={disconnect}>
-            ⎋ Sign out
+    <>
+      <PageHeader
+        title="Settings"
+        subtitle={
+          <>
+            Stored in <code>settings.json</code> in your Drive folder.
+          </>
+        }
+        actions={
+          <button className="icon-btn surface" onClick={() => void reloadFromDrive()} aria-label="Reload from Drive" title="Reload from Drive">
+            <RefreshCw size={18} />
           </button>
+        }
+      />
+      {reloadMessage && (
+        <div className="callout" style={{ marginBottom: 16 }}>
+          {reloadMessage}
         </div>
-      </section>
+      )}
 
-      <section className="card stack-sm">
-        <h2>Diver</h2>
-        <label className="field">
-          <span>Name recorded on sessions</span>
-          <input
-            value={diverInput}
-            placeholder={userName || 'Your name'}
-            onChange={(e) => setDiverInput(e.target.value)}
-            onBlur={() => diverInput !== settings.diverName && void updateSettings({ diverName: diverInput.trim() })}
+      <Group title="Storage">
+        <Row
+          icon={<Cloud size={20} />}
+          label={isDrive ? 'Google Drive' : 'Demo mode'}
+          description={isDrive ? `Signed in as ${userName}` : 'Everything is stored in this browser only.'}
+        />
+        {isDrive && rootUrl && (
+          <Row
+            icon={<FolderOpen size={20} />}
+            iconTone="neutral"
+            label={getRootFolderName()}
+            description="Open the folder in Google Drive"
+            href={rootUrl}
+            external
+            trailing={<ExternalLink size={16} />}
           />
-          <small className="muted">Leave empty to use your Google account name.</small>
-        </label>
-      </section>
-
-      <section className="card stack-sm">
-        <h2>Theme Settings</h2>
-        <div className="row spread nowrap-row">
-          <div>
-            <strong>☀️ Light mode</strong>
-            <div className="muted small">Use a bright interface for daylight setup.</div>
-          </div>
-          <Toggle label="Light mode" checked={settings.theme === 'light'} onChange={(on) => on && void updateSettings({ theme: 'light' })} />
-        </div>
-        <div className="row spread nowrap-row">
-          <div>
-            <strong>🌙 Dark mode</strong>
-            <div className="muted small">Use a low-glare interface for darker preparation areas.</div>
-          </div>
-          <Toggle label="Dark mode" checked={settings.theme === 'dark'} onChange={(on) => on && void updateSettings({ theme: 'dark' })} />
-        </div>
-      </section>
-
-      <section className="card stack-sm">
-        <h2>Calibration Settings</h2>
-        <label className="field">
-          <span>Cell deviation threshold (%)</span>
-          <small className="muted">Default is 5%. Warnings outside this range do not block checklist progression.</small>
-          <input
-            inputMode="decimal"
-            value={thresholdInput}
-            placeholder="5"
-            onChange={(e) => setThresholdInput(e.target.value)}
-            onBlur={handleThresholdBlur}
-          />
-        </label>
-      </section>
-
-      <section className="card stack-sm">
-        <h2>⚠️ Safety Disclaimer</h2>
-        <p className="muted">Read the responsibility and use disclaimer for this support tool.</p>
-        <div>
-          <button className="btn outline" onClick={() => setShowDisclaimer(true)}>
-            Open Disclaimer
-          </button>
-        </div>
-      </section>
-
-      <section className="card stack-sm">
-        <h2>🗑 Checklist History</h2>
-        <p className="muted">Remove saved checklist sessions from your Drive (they are moved to the Drive trash).</p>
-        {historyMessage && (
-          <p className={historyMessage.startsWith('Could not') ? 'danger-text small' : 'success-text small'}>{historyMessage}</p>
         )}
-        <div>
-          <button className="btn outline danger" onClick={() => setShowDeleteHistory(true)}>
-            Remove all previous checklists
-          </button>
-        </div>
-      </section>
+        <Row icon={<LogOut size={20} />} iconTone="danger" label="Sign out" danger onClick={disconnect} />
+      </Group>
 
-      <section className="card stack-sm">
-        <h2>Shoutout to Nova Diving</h2>
-        <div>
-          <a className="btn outline" href="http://nova-diving.com" target="_blank" rel="noreferrer">
-            ↗ nova-diving.com
-          </a>
+      <Group title="Diver" footer="Recorded on every session. Leave empty to use your Google account name.">
+        <div className="row-block">
+          <label className="field">
+            <span className="inline-icon">
+              <User size={16} /> Name
+            </span>
+            <input
+              value={diverInput}
+              placeholder={userName || 'Your name'}
+              onChange={(e) => setDiverInput(e.target.value)}
+              onBlur={() => diverInput !== settings.diverName && void updateSettings({ diverName: diverInput.trim() })}
+            />
+          </label>
         </div>
-      </section>
+      </Group>
 
-      <section className="card stack-sm">
-        <h2>ℹ️ App Information</h2>
-        <p className="muted">Version {APP_VERSION} (web)</p>
-        <p className="muted">
-          A CCR diving checklist app built to support disciplined, timestamped pre-dive safety procedures. Your
-          checklists, settings and history are stored as readable files in your own Google Drive.
-        </p>
-      </section>
+      <Group title="Appearance" footer="Dark mode is easier on the eyes in dim preparation areas.">
+        <div className="row-block">
+          <Segmented
+            label="Theme"
+            value={settings.theme}
+            onChange={(theme) => void updateSettings({ theme })}
+            options={[
+              { value: 'light', label: <span className="inline-icon"><Sun size={16} /> Light</span> },
+              { value: 'dark', label: <span className="inline-icon"><Moon size={16} /> Dark</span> },
+            ]}
+          />
+        </div>
+      </Group>
+
+      <Group title="Calibration" footer="Default is 5%. Warnings outside this range never block checklist progression.">
+        <Row
+          icon={<Gauge size={20} />}
+          label="Deviation threshold"
+          description="Cell linearity, ± %"
+          trailing={
+            <input
+              className="inline-input"
+              aria-label="Cell deviation threshold (%)"
+              inputMode="decimal"
+              value={thresholdInput}
+              placeholder="5"
+              onChange={(e) => setThresholdInput(e.target.value)}
+              onBlur={handleThresholdBlur}
+            />
+          }
+        />
+      </Group>
+
+      <Group title="Safety & data">
+        <Row
+          icon={<ShieldAlert size={20} />}
+          iconTone="warning"
+          label="Safety disclaimer"
+          onClick={() => setShowDisclaimer(true)}
+          chevron
+        />
+        <Row
+          icon={<Trash2 size={20} />}
+          iconTone="danger"
+          label="Remove all previous checklists"
+          description={historyMessage ?? 'Moves session files to the Drive trash.'}
+          danger
+          onClick={() => setShowDeleteHistory(true)}
+        />
+      </Group>
+
+      <Group title="About">
+        <Row
+          icon={<Info size={20} />}
+          iconTone="neutral"
+          label="CCR Checklist"
+          description={`Version ${APP_VERSION} (web). Your checklists, settings and history are readable files in your own Google Drive.`}
+        />
+        <Row
+          icon={<Waves size={20} />}
+          label="Shoutout to Nova Diving"
+          description="nova-diving.com"
+          href="http://nova-diving.com"
+          external
+          trailing={<ExternalLink size={16} />}
+        />
+      </Group>
 
       {showDisclaimer && (
         <Modal
@@ -191,9 +207,9 @@ export function SettingsPage() {
             </button>
           }
         >
-          <p className="muted">The user is always responsible for their own rebreather setup and safety checks.</p>
-          <p className="muted">This application is a support tool only and does not guarantee correctness or safety.</p>
-          <p className="muted">Always follow manufacturer procedures and certified training practices.</p>
+          <p>The user is always responsible for their own rebreather setup and safety checks.</p>
+          <p>This application is a support tool only and does not guarantee correctness or safety.</p>
+          <p>Always follow manufacturer procedures and certified training practices.</p>
         </Modal>
       )}
 
@@ -203,21 +219,21 @@ export function SettingsPage() {
           onClose={() => setShowDeleteHistory(false)}
           footer={
             <>
-              <button className="btn outline" disabled={deleting} onClick={() => setShowDeleteHistory(false)}>
+              <button className="btn" disabled={deleting} onClick={() => setShowDeleteHistory(false)}>
                 Cancel
               </button>
-              <button className="btn danger-fill" disabled={deleting} onClick={() => void handleDeleteHistory()}>
+              <button className="btn danger-solid" disabled={deleting} onClick={() => void handleDeleteHistory()}>
                 {deleting ? 'Deleting...' : 'Delete all'}
               </button>
             </>
           }
         >
-          <p className="muted">
+          <p>
             This will remove all saved checklist history, including any in-progress checklists shown in history. The
             files are moved to the Google Drive trash.
           </p>
         </Modal>
       )}
-    </div>
+    </>
   );
 }

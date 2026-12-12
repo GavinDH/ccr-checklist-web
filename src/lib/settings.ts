@@ -17,7 +17,7 @@ export function parseSettings(json: string | null): { settings: AppSettings; err
           raw.cellDeviationThreshold === undefined
             ? DEFAULT_SETTINGS.cellDeviationThreshold
             : clampThreshold(Number(raw.cellDeviationThreshold)),
-        theme: raw.theme === 'light' ? 'light' : 'dark',
+        theme: raw.theme === 'dark' ? 'dark' : 'light',
         diverName: typeof raw.diverName === 'string' ? raw.diverName : '',
       },
     };

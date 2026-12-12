@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useApp } from '../AppContext';
-import { Loading, Toggle } from '../components/ui';
+import { ArrowDown, ArrowUp, Code, Eye, ListChecks, Plus, Save, Trash2 } from 'lucide-react';
+import { Group, Loading, PageHeader, Segmented, Toggle } from '../components/ui';
 import { normalizeChecklist, parseChecklistJson, serializeChecklist, slugify } from '../lib/checklists';
 import type { CellCount, ChecklistDefinition, ChecklistItemDefinition, ChecklistItemInput } from '../lib/types';
 import { href, navigate } from '../router';
@@ -156,113 +157,131 @@ export function ChecklistEditPage({ fileId }: { fileId: string | null }) {
   const item = draft.items[selected] ?? null;
 
   return (
-    <div className="stack page-with-footer">
-      <div className="page-head">
-        <a className="btn icon ghost" href={href({ name: 'checklists' })} aria-label="Back">
-          ←
-        </a>
-        <div className="grow">
-          <h1>{fileId ? 'Edit checklist' : 'New checklist'}</h1>
-          <p className="muted">Saved as a JSON file in the Checklists folder of your Drive.</p>
-        </div>
-        <button className="btn small ghost" onClick={toggleJson}>
-          {jsonMode ? 'Form editor' : '{ } Edit JSON'}
-        </button>
-      </div>
+    <>
+      <PageHeader
+        back={href({ name: 'checklists' })}
+        title={fileId ? 'Edit checklist' : 'New checklist'}
+        subtitle="Saved as a JSON file in the Checklists folder of your Drive."
+        actions={
+          <button className="btn sm surface" onClick={toggleJson}>
+            {jsonMode ? <ListChecks size={16} /> : <Code size={16} />} {jsonMode ? 'Form' : 'JSON'}
+          </button>
+        }
+      />
 
       {jsonMode ? (
         <textarea className="json-source" spellCheck={false} value={jsonText} onChange={(e) => setJsonText(e.target.value)} />
       ) : (
         <>
-          <section className="card stack-sm">
-            <h2>Checklist details</h2>
-            <div className="grid-2">
-              <Field label="Checklist id" value={draft.id} placeholder="kiss-sidewinder-pre-dive" onChange={(id) => update({ id: slugify(id) })} />
-              <Field label="Name" value={draft.name} placeholder="Kiss Sidewinder Protec" onChange={(name) => update({ name })} />
-              <Field label="Rebreather" value={draft.rebreather} placeholder="Kiss Sidewinder" onChange={(rebreather) => update({ rebreather })} />
-              <Field label="Version" value={draft.version} placeholder="2026.1" onChange={(version) => update({ version })} />
-              <Field label="Author" value={draft.author} onChange={(author) => update({ author })} />
+          <Group title="Details">
+            <div className="row-block" style={{ gap: 14 }}>
+              <div className="grid-2">
+                <Field label="Name" value={draft.name} placeholder="Kiss Sidewinder Protec" onChange={(name) => update({ name })} />
+                <Field label="Rebreather" value={draft.rebreather} placeholder="Kiss Sidewinder" onChange={(rebreather) => update({ rebreather })} />
+                <Field label="Checklist id" value={draft.id} placeholder="kiss-sidewinder-pre-dive" onChange={(id) => update({ id: slugify(id) })} />
+                <Field label="Version" value={draft.version} placeholder="2026.1" onChange={(version) => update({ version })} />
+                <Field label="Author" value={draft.author} onChange={(author) => update({ author })} />
+              </div>
+              <Field label="Description" value={draft.description} multiline onChange={(description) => update({ description })} />
             </div>
-            <Field label="Description" value={draft.description} multiline onChange={(description) => update({ description })} />
-          </section>
+          </Group>
 
-          <section className="card stack-sm">
-            <div className="row spread">
-              <h2>Checklist items</h2>
-              <button className="btn small primary" onClick={addItem}>
-                + Add item
+          <section className="group">
+            <div className="hstack spread" style={{ padding: '0 6px 8px' }}>
+              <h2 className="group-title" style={{ padding: 0 }}>
+                Items · {draft.items.length}
+              </h2>
+              <button className="btn sm tinted" onClick={addItem}>
+                <Plus size={16} /> Add item
               </button>
             </div>
-            {draft.items.length === 0 && <div className="panel muted">No checklist items yet.</div>}
-            <ol className="item-list">
-              {draft.items.map((it, index) => (
-                <li key={`${it.id}-${index}`} className={index === selected ? 'selected' : ''}>
-                  <button className="item-pick" onClick={() => setSelected(index)}>
-                    <strong>
-                      {index + 1}. {it.title || 'Untitled item'}
-                    </strong>
-                    <span className="muted small ellipsis">
-                      {kindLabel(itemKind(it))} · {it.detail || it.id}
-                    </span>
-                  </button>
-                  <button className="btn icon small" disabled={index === 0} onClick={() => moveItem(index, -1)} aria-label="Move up">
-                    ↑
-                  </button>
-                  <button
-                    className="btn icon small"
-                    disabled={index === draft.items.length - 1}
-                    onClick={() => moveItem(index, 1)}
-                    aria-label="Move down"
-                  >
-                    ↓
-                  </button>
-                </li>
-              ))}
-            </ol>
-
-            {item && (
-              <ItemEditor
-                key={selected}
-                index={selected}
-                item={item}
-                onChange={(patch) => updateItem(selected, patch)}
-                onRemove={() => removeItem(selected)}
-              />
-            )}
+            <div className="group-body">
+              {draft.items.length === 0 ? (
+                <div className="row-block muted">No checklist items yet. Add the first one.</div>
+              ) : (
+                <ol className="item-list">
+                  {draft.items.map((it, index) => (
+                    <li key={`${it.id}-${index}`} className={index === selected ? 'selected' : ''}>
+                      <button className="item-pick" onClick={() => setSelected(index)} aria-current={index === selected}>
+                        <span className={`step ${index === selected ? 'current' : ''}`}>{index + 1}</span>
+                        <span className="row-text">
+                          <span className="row-label ellipsis">{it.title || 'Untitled item'}</span>
+                          <span className="row-desc ellipsis">
+                            {kindLabel(itemKind(it))}
+                            {it.criticality === 'critical' && ' · critical'}
+                          </span>
+                        </span>
+                      </button>
+                      <button className="icon-btn" disabled={index === 0} onClick={() => moveItem(index, -1)} aria-label="Move up">
+                        <ArrowUp size={17} />
+                      </button>
+                      <button
+                        className="icon-btn"
+                        disabled={index === draft.items.length - 1}
+                        onClick={() => moveItem(index, 1)}
+                        aria-label="Move down"
+                      >
+                        <ArrowDown size={17} />
+                      </button>
+                    </li>
+                  ))}
+                </ol>
+              )}
+            </div>
           </section>
 
-          <section className="card stack-sm">
-            <h2>👁 Preview</h2>
-            <div>
-              <strong className="lg">{draft.name || 'Untitled checklist'}</strong>
-              <div className="muted">
-                {draft.rebreather || 'No rebreather'} - {draft.items.length} checks - {draft.version || 'No version'}
+          {item && (
+            <ItemEditor
+              key={selected}
+              index={selected}
+              item={item}
+              onChange={(patch) => updateItem(selected, patch)}
+              onRemove={() => removeItem(selected)}
+            />
+          )}
+
+          <section className="group">
+            <h2 className="group-title inline-icon">
+              <Eye size={14} /> Preview
+            </h2>
+            <div className="card stack-sm">
+              <div className="stack-xs">
+                <strong>{draft.name || 'Untitled checklist'}</strong>
+                <span className="muted small">
+                  {[draft.rebreather || 'No rebreather', `${draft.items.length} checks`, draft.version && `v${draft.version}`]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </span>
+                {draft.description && <p className="muted small">{draft.description}</p>}
               </div>
-              {draft.description && <p className="muted">{draft.description}</p>}
+              <ol className="preview-list">
+                {draft.items.map((it, index) => (
+                  <li key={`p-${it.id}-${index}`}>
+                    <span className={`step ${it.criticality === 'critical' ? 'critical' : ''}`}>{index + 1}</span>
+                    <div>
+                      <strong className="small">{it.title || 'Untitled item'}</strong>
+                      {it.detail && <div className="muted small">{it.detail}</div>}
+                    </div>
+                  </li>
+                ))}
+              </ol>
             </div>
-            <ol className="preview-list">
-              {draft.items.map((it, index) => (
-                <li key={`p-${it.id}-${index}`}>
-                  <span className={it.criticality === 'critical' ? 'danger-text strong' : 'muted strong'}>{index + 1}</span>
-                  <div>
-                    <strong>{it.title || 'Untitled item'}</strong>
-                    {it.detail && <div className="muted small">{it.detail}</div>}
-                  </div>
-                </li>
-              ))}
-            </ol>
           </section>
         </>
       )}
 
-      {message && <div className={`callout ${message.ok ? 'success' : 'danger'}`}>{message.text}</div>}
+      {message && (
+        <div className={`callout ${message.ok ? 'success' : 'danger'}`} style={{ marginTop: 16 }}>
+          {message.text}
+        </div>
+      )}
 
       <div className="footer-action">
-        <button className="btn primary xl" disabled={saving} onClick={() => void save()}>
-          {saving ? 'Saving…' : '💾 Save Checklist to Drive'}
+        <button className="btn primary lg block" disabled={saving} onClick={() => void save()}>
+          <Save size={20} /> {saving ? 'Saving…' : 'Save to Drive'}
         </button>
       </div>
-    </div>
+    </>
   );
 }
 
@@ -310,13 +329,16 @@ function ItemEditor(props: {
   const setInput = (patch: Partial<ChecklistItemInput>) => onChange({ input: { ...(item.input ?? { type: 'text' }), ...patch } });
 
   return (
-    <div className="panel stack-sm">
-      <div className="row spread">
-        <strong>✎ Editing item {props.index + 1}</strong>
-        <button className="btn small outline danger" onClick={props.onRemove}>
-          🗑 Remove
+    <section className="group">
+      <div className="hstack spread" style={{ padding: '0 6px 8px' }}>
+        <h2 className="group-title" style={{ padding: 0 }}>
+          Item {props.index + 1}
+        </h2>
+        <button className="btn sm ghost danger" onClick={props.onRemove}>
+          <Trash2 size={16} /> Remove
         </button>
       </div>
+      <div className="card stack" style={{ gap: 14 }}>
       <div className="grid-2">
         <Field label="Item id" value={item.id} onChange={(id) => onChange({ id: slugify(id) })} />
         <Field label="Title" value={item.title} onChange={(title) => onChange({ title })} />
@@ -326,24 +348,26 @@ function ItemEditor(props: {
 
       <div className="field">
         <span>Criticality</span>
-        <div className="segmented">
-          {(['standard', 'critical'] as const).map((c) => (
-            <button key={c} className={item.criticality === c ? 'active' : ''} onClick={() => onChange({ criticality: c })}>
-              {c}
-            </button>
-          ))}
-        </div>
+        <Segmented
+          label="Criticality"
+          value={item.criticality}
+          onChange={(criticality) => onChange({ criticality })}
+          options={[
+            { value: 'standard', label: 'Standard' },
+            { value: 'critical', label: 'Critical' },
+          ]}
+        />
       </div>
 
       <div className="field">
         <span>Item type</span>
-        <div className="segmented">
+        <select value={kind} onChange={(e) => setKind(e.target.value as ItemKind)}>
           {(['check', 'calibration', 'linearity', 'input'] as const).map((k) => (
-            <button key={k} className={kind === k ? 'active' : ''} onClick={() => setKind(k)}>
+            <option key={k} value={k}>
               {kindLabel(k)}
-            </button>
+            </option>
           ))}
-        </div>
+        </select>
       </div>
 
       {(kind === 'calibration' || kind === 'linearity') && (
@@ -422,13 +446,14 @@ function ItemEditor(props: {
         </div>
       )}
 
-      <div className="row spread">
+      <div className="hstack spread nowrap">
         <div>
-          <strong>Notes field</strong>
+          <strong className="small">Notes field</strong>
           <div className="muted small">Allow notes for this item.</div>
         </div>
         <Toggle label="Notes field" checked={Boolean(item.notesEnabled)} onChange={(notesEnabled) => onChange({ notesEnabled })} />
       </div>
-    </div>
+      </div>
+    </section>
   );
 }

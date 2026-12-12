@@ -1,6 +1,19 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useApp } from '../AppContext';
-import { Loading, ProgressSummary, StatusBadge } from '../components/ui';
+import {
+  Ban,
+  CircleAlert,
+  CircleCheck,
+  Clock,
+  CloudOff,
+  Check,
+  Plus,
+  StickyNote,
+  Target,
+  Trash2,
+  TriangleAlert,
+} from 'lucide-react';
+import { EmptyState, Loading, PageHeader, ProgressBar, StatusPill } from '../components/ui';
 import {
   cellIds,
   createEmptyCellCalibrationPhase,
@@ -21,7 +34,7 @@ import {
   sessionProgress,
 } from '../lib/sessions';
 import type { CellCount, ChecklistItemCompletion, ChecklistItemDefinition, ChecklistSession } from '../lib/types';
-import { navigate } from '../router';
+import { href, navigate } from '../router';
 
 /**
  * Session screen — mirrors the native app's session/[id] screen:
@@ -85,13 +98,14 @@ export function SessionPage({ id }: { id: string }) {
 
   if (loadError) {
     return (
-      <div className="card stack center">
-        <span className="error big-icon">✕</span>
-        <p>Session not found. {loadError}</p>
-        <a className="btn" href="#/">
-          Back to Home
-        </a>
-      </div>
+      <>
+        <PageHeader back={href({ name: 'home' })} title="Session" />
+        <EmptyState icon={<CircleAlert size={28} />} title="Session not found" body={loadError}>
+          <a className="btn primary" href="#/">
+            Back to History
+          </a>
+        </EmptyState>
+      </>
     );
   }
   if (!session) return <Loading label="Loading session…" />;
@@ -120,9 +134,10 @@ export function SessionPage({ id }: { id: string }) {
     }
   };
 
-  const cardFor = (item: ChecklistItemDefinition, index: number, canComplete: boolean) => (
+  const cardFor = (item: ChecklistItemDefinition, index: number, canComplete: boolean, focus = false) => (
     <ItemCard
       key={item.id}
+      focus={focus}
       index={index}
       item={item}
       completion={completionFor(session, item.id)}
@@ -133,38 +148,65 @@ export function SessionPage({ id }: { id: string }) {
     />
   );
 
+  const activeIndex = active ? session.checklist.items.indexOf(active) : -1;
+
   return (
-    <div className="stack session">
-      <div className="card session-header">
-        <div className="row nowrap-row">
-          <a className="btn icon ghost" href="#/" aria-label="Back to Home">
-            ←
-          </a>
-          <div className="grow">
-            <h1>{session.checklistName}</h1>
-            <div className="muted small">
-              {session.mode === 'guided' ? 'Guided' : 'Regular'} · {session.diver || 'no diver'} · started{' '}
-              {formatDateTime(session.startedAt)}
-              {session.completedAt && ` · completed ${formatDateTime(session.completedAt)}`}
-            </div>
+    <div className="stack">
+      <PageHeader
+        back={href({ name: 'home' })}
+        title={session.checklistName}
+        subtitle={
+          <>
+            {session.mode === 'guided' ? 'Guided' : 'Regular'} · {session.diver || 'no diver'} · {formatDateTime(session.startedAt)}
+          </>
+        }
+      />
+
+      <section className="card session-hero" aria-label="Progress">
+        <div className="stats">
+          <div>
+            <span className="big-number">{completed}</span>
+            <span className="muted"> / {total} checks</span>
           </div>
-          <div className="session-status">
-            <StatusBadge status={session.status} />
-            <SaveState saving={saving} failed={saveFailed} demo={store.backend.kind === 'demo'} onRetry={retry} />
-          </div>
+          <StatusPill status={session.status} />
         </div>
-        <ProgressSummary completed={completed} total={total} />
-      </div>
+        <ProgressBar completed={completed} total={total} done={session.status === 'completed'} />
+        <div className="hstack spread small">
+          <SaveState saving={saving} failed={saveFailed} demo={store.backend.kind === 'demo'} onRetry={retry} />
+          {session.completedAt && (
+            <span className="muted">Completed {formatDateTime(session.completedAt)}</span>
+          )}
+        </div>
+      </section>
+
+      {session.status === 'completed' && (
+        <div className="card done-card">
+          <span className="empty-icon">
+            <CircleCheck size={30} />
+          </span>
+          <h2>All checks completed</h2>
+          <p className="muted">Have a safe dive.</p>
+        </div>
+      )}
+      {session.status === 'abandoned' && (
+        <div className="card done-card abandoned">
+          <span className="empty-icon">
+            <Ban size={28} />
+          </span>
+          <h2>Session abandoned</h2>
+          <p className="muted">The checks below show what was completed before it was stopped.</p>
+        </div>
+      )}
 
       {session.mode === 'guided' && !isReviewOnly ? (
-        active ? (
+        active && (
           <>
-            <p className="muted small">
-              Step {session.checklist.items.indexOf(active) + 1} of {total}
-            </p>
-            {cardFor(active, session.checklist.items.indexOf(active), true)}
+            <span className="step-label" style={{ padding: '4px 4px 0' }}>
+              Step {activeIndex + 1} of {total}
+            </span>
+            {cardFor(active, activeIndex, true, true)}
           </>
-        ) : null
+        )
       ) : (
         <div className="stack-sm">
           {session.checklist.items.map((item, index) =>
@@ -173,26 +215,18 @@ export function SessionPage({ id }: { id: string }) {
         </div>
       )}
 
-      {session.status === 'completed' && (
-        <div className="callout success">
-          <strong>All checks completed, have a safe dive.</strong>
-        </div>
-      )}
-      {session.status === 'abandoned' && <div className="callout">This session was abandoned.</div>}
-
-      <div className="row">
+      <div className="stack-sm" style={{ marginTop: 8 }}>
         {session.status === 'ongoing' ? (
-          <button className="btn outline danger wide" onClick={() => void handleAbandon()}>
-            ✕ Mark Session Abandoned
+          <button className="btn ghost danger block" onClick={() => void handleAbandon()}>
+            <Ban size={18} /> Mark Session Abandoned
           </button>
         ) : (
           <>
-            <a className="btn" href="#/">
-              ← Back to Home
+            <a className="btn surface block" href="#/">
+              Back to History
             </a>
-            <span className="spacer" />
-            <button className="btn ghost danger small" onClick={() => void handleDelete()}>
-              Delete session
+            <button className="btn ghost danger block" onClick={() => void handleDelete()}>
+              <Trash2 size={18} /> Delete session
             </button>
           </>
         )}
@@ -202,20 +236,30 @@ export function SessionPage({ id }: { id: string }) {
 }
 
 function SaveState(props: { saving: boolean; failed: boolean; demo: boolean; onRetry(): void }) {
-  if (props.saving) return <span className="save saving">Saving…</span>;
+  if (props.saving)
+    return (
+      <span className="save-state">
+        <span className="spinner" style={{ width: 12, height: 12, borderWidth: 2 }} /> Saving…
+      </span>
+    );
   if (props.failed)
     return (
-      <button className="save failed link-btn" onClick={props.onRetry}>
-        ⚠ Not saved — retry
+      <button className="save-state failed" onClick={props.onRetry}>
+        <CloudOff size={14} /> Not saved, tap to retry
       </button>
     );
-  return <span className="save saved">✓ Saved{props.demo ? '' : ' to Drive'}</span>;
+  return (
+    <span className="save-state saved">
+      <Check size={14} strokeWidth={3} /> Saved{props.demo ? ' in this browser' : ' to Drive'}
+    </span>
+  );
 }
 
 // ---------------------------------------------------------------------------
 
 function ItemCard(props: {
   index: number;
+  focus?: boolean;
   item: ChecklistItemDefinition;
   completion?: ChecklistItemCompletion;
   linkedValue: CellCalibrationValue | null;
@@ -259,93 +303,98 @@ function ItemCard(props: {
   };
 
   return (
-    <article className={`card item-card ${completed ? 'completed' : ''}`}>
-      <div className="stack-sm">
-        <div className="row nowrap-row top">
-          <span className={`step ${completed ? 'done' : ''}`}>{completed ? '✓' : props.index + 1}</span>
-          <div className="grow stack-xs">
-            <h3>
-              {item.title}
-              {item.criticality === 'critical' && <span className="tag critical">critical</span>}
-            </h3>
-            {item.detail && <p className="muted">{item.detail}</p>}
-            {item.expectedAction && <p className="expected">{item.expectedAction}</p>}
-          </div>
+    <article className={`card item-card ${completed ? 'completed' : ''} ${props.focus ? 'focus' : ''}`}>
+      <div className="item-head">
+        <span className={`step ${completed ? 'done' : onComplete ? 'current' : ''}`}>
+          {completed ? <Check size={17} strokeWidth={3} /> : props.index + 1}
+        </span>
+        <div className="item-head-text">
+          {item.criticality === 'critical' && (
+            <span className="tag critical">
+              <TriangleAlert size={12} /> Critical
+            </span>
+          )}
+          <h3>{item.title}</h3>
+          {item.detail && <p className="muted">{item.detail}</p>}
         </div>
-
-        {cal && (
-          <CalibrationPanel
-            cellCount={cal.cellCount}
-            phase={cal.phase}
-            value={calibration}
-            readOnly={readOnly}
-            onChange={setCalibration}
-          />
-        )}
-        {lin && <LinearityPanel cellCount={lin.cellCount} value={linkedValue} threshold={props.threshold} />}
-        {hasInput && (
-          <div className="panel stack-xs">
-            <label className="field">
-              <span>
-                {item.input!.label ?? 'Value'}
-                {item.input!.unit && <span className="muted"> ({item.input!.unit})</span>}
-              </span>
-              {item.input!.type === 'choice' && item.input!.options?.length ? (
-                <select value={inputValue} disabled={readOnly} onChange={(e) => setInputValue(e.target.value)}>
-                  <option value="">—</option>
-                  {item.input!.options.map((o) => (
-                    <option key={o}>{o}</option>
-                  ))}
-                </select>
-              ) : (
-                <input
-                  value={inputValue}
-                  readOnly={readOnly}
-                  inputMode={item.input!.type === 'number' ? 'decimal' : undefined}
-                  placeholder={item.input!.placeholder}
-                  onChange={(e) => setInputValue(e.target.value)}
-                />
-              )}
-            </label>
-            {inputWarnings.map((w) => (
-              <span key={w} className="warning-text small">
-                ⚠ {w}
-              </span>
-            ))}
-          </div>
-        )}
-
-        {item.notesEnabled &&
-          (readOnly ? (
-            completion?.notes && <p className="note">📝 {completion.notes}</p>
-          ) : showNotes ? (
-            <textarea
-              rows={2}
-              placeholder="Notes for this check…"
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-            />
-          ) : (
-            <button className="link-btn small" onClick={() => setShowNotes(true)}>
-              + Add note
-            </button>
-          ))}
-
-        {completion ? (
-          <span className="muted small">🕒 Completed {formatDateTime(completion.completedAt, true)}</span>
-        ) : onComplete ? (
-          <>
-            <button className="btn primary confirm" disabled={props.disabled || !linearityReady} onClick={confirm}>
-              ✓ Confirm Check Complete
-            </button>
-            {!linearityReady && (
-              <span className="muted small">Complete the air and oxygen millivolt steps before confirming linearity.</span>
-            )}
-          </>
-        ) : (
-          <span className="subtle small">Not completed in this session.</span>
-        )}
       </div>
+      {item.expectedAction && (
+        <p className="expected">
+          <Target size={16} /> {item.expectedAction}
+        </p>
+      )}
+
+      {cal && (
+        <CalibrationPanel cellCount={cal.cellCount} phase={cal.phase} value={calibration} readOnly={readOnly} onChange={setCalibration} />
+      )}
+      {lin && <LinearityPanel cellCount={lin.cellCount} value={linkedValue} threshold={props.threshold} />}
+      {hasInput && (
+        <div className="stack-xs">
+          <label className="field">
+            <span>
+              {item.input!.label ?? 'Value'}
+              {item.input!.unit && <span className="muted"> ({item.input!.unit})</span>}
+            </span>
+            {item.input!.type === 'choice' && item.input!.options?.length ? (
+              <select value={inputValue} disabled={readOnly} onChange={(e) => setInputValue(e.target.value)}>
+                <option value="">Select…</option>
+                {item.input!.options.map((o) => (
+                  <option key={o}>{o}</option>
+                ))}
+              </select>
+            ) : (
+              <input
+                value={inputValue}
+                readOnly={readOnly}
+                inputMode={item.input!.type === 'number' ? 'decimal' : undefined}
+                placeholder={item.input!.placeholder}
+                onChange={(e) => setInputValue(e.target.value)}
+              />
+            )}
+          </label>
+          {inputWarnings.map((w) => (
+            <span key={w} className="warning-text small inline-icon">
+              <TriangleAlert size={14} /> {w}
+            </span>
+          ))}
+        </div>
+      )}
+
+      {item.notesEnabled &&
+        (readOnly ? (
+          completion?.notes && (
+            <p className="note">
+              <StickyNote size={16} /> {completion.notes}
+            </p>
+          )
+        ) : showNotes ? (
+          <textarea rows={2} placeholder="Notes for this check…" value={notes} onChange={(e) => setNotes(e.target.value)} />
+        ) : (
+          <button className="link-btn small" onClick={() => setShowNotes(true)}>
+            <Plus size={16} /> Add note
+          </button>
+        ))}
+
+      {completion ? (
+        <span className="completed-at">
+          <Clock size={14} /> Completed {formatDateTime(completion.completedAt, true)}
+        </span>
+      ) : onComplete ? (
+        <>
+          <button
+            className={`btn primary block ${props.focus ? 'lg' : ''}`}
+            disabled={props.disabled || !linearityReady}
+            onClick={confirm}
+          >
+            <Check size={20} strokeWidth={2.6} /> Confirm Check Complete
+          </button>
+          {!linearityReady && (
+            <span className="muted small">Complete the air and oxygen millivolt steps before confirming linearity.</span>
+          )}
+        </>
+      ) : (
+        <span className="subtle small">Not completed in this session.</span>
+      )}
     </article>
   );
 }
@@ -363,7 +412,7 @@ function CalibrationPanel(props: {
 
   return (
     <div className="panel stack-sm">
-      <strong>
+      <strong className="small">
         {props.phase === 'air'
           ? 'Low cell millivolts in air'
           : props.phase === 'oxygen'
@@ -373,7 +422,7 @@ function CalibrationPanel(props: {
       <span className="muted small">Record the millivolt values for the later cell linearity confirmation.</span>
       {phases.map((phase) => (
         <div key={phase} className="stack-xs">
-          <span className="small strong">{phase === 'air' ? 'Air calibration (21% O2)' : 'Oxygen calibration (100% O2)'}</span>
+          <span className="tiny strong muted">{phase === 'air' ? 'Air calibration (21% O2)' : 'Oxygen calibration (100% O2)'}</span>
           <div className="cells">
             {cellIds(props.cellCount).map((cellId) => (
               <label key={cellId} className="field">
@@ -401,13 +450,17 @@ function LinearityPanel(props: { cellCount: CellCount; value: CellCalibrationVal
 
   return (
     <div className="panel stack-sm">
-      <strong>Linearity worksheet</strong>
+      <strong className="small">Linearity worksheet</strong>
       {verdict === 'incomplete' ? (
         <span className="muted small">Complete the air and oxygen millivolt steps before confirming linearity.</span>
       ) : verdict === 'approved' ? (
-        <strong className="success-text">Approved: cells are within threshold</strong>
+        <span className="verdict approved">
+          <CircleCheck size={18} /> Approved: cells are within threshold
+        </span>
       ) : (
-        <strong className="warning-text">Warning: review cell deviation</strong>
+        <span className="verdict warning">
+          <TriangleAlert size={18} /> Warning: review cell deviation
+        </span>
       )}
       <span className="muted small">
         Compared against air_voltage / 0.21. Warning threshold: +/-{props.threshold}%. Warnings do not block checklist
