@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ClipboardCheck, FolderOpen, Home, ListChecks, Settings, X } from 'lucide-react';
+import { ClipboardCheck, FolderOpen, Home, ListChecks, Settings, Weight, X } from 'lucide-react';
 import { AppMark, Modal } from './components/ui';
 import { AppContext, useApp, type AppContextValue } from './AppContext';
 import { forgetToken, signIn, signOut, storedToken } from './auth/googleAuth';
@@ -11,6 +11,9 @@ import { HomePage } from './pages/HomePage';
 import { LandingPage } from './pages/LandingPage';
 import { SessionPage } from './pages/SessionPage';
 import { SettingsPage } from './pages/SettingsPage';
+import { SetupEditPage } from './pages/SetupEditPage';
+import { SetupPage } from './pages/SetupPage';
+import { SetupsPage } from './pages/SetupsPage';
 import { StartPage } from './pages/StartPage';
 import { href, useRoute } from './router';
 import { ChecklistStore } from './storage/ChecklistStore';
@@ -172,13 +175,14 @@ export default function App() {
 const TABS = [
   { label: 'Home', icon: Home, route: 'home' as const, match: ['home'] },
   { label: 'Checklists', icon: ListChecks, route: 'checklists' as const, match: ['checklists'] },
+  { label: 'Setups', icon: Weight, route: 'setups' as const, match: ['setups'] },
   { label: 'Settings', icon: Settings, route: 'settings' as const, match: ['settings'] },
 ];
 
 /** Routes that are focused flows: no tab bar, a back link instead (like a pushed screen on iOS). */
-const FOCUSED_ROUTES = new Set(['start', 'session', 'checklist-edit']);
+const FOCUSED_ROUTES = new Set(['start', 'session', 'checklist-edit', 'setup', 'setup-edit']);
 /** Routes that pin a primary action to the bottom of the screen. */
-const FOOTER_ROUTES = new Set(['home', 'start', 'checklist-edit']);
+const FOOTER_ROUTES = new Set(['home', 'start', 'checklist-edit', 'setups', 'setup', 'setup-edit']);
 
 function Shell() {
   const route = useRoute();
@@ -205,6 +209,15 @@ function Shell() {
       break;
     case 'settings':
       page = <SettingsPage />;
+      break;
+    case 'setups':
+      page = <SetupsPage />;
+      break;
+    case 'setup':
+      page = <SetupPage key={route.id} id={route.id} />;
+      break;
+    case 'setup-edit':
+      page = <SetupEditPage key={`${route.id}-${route.from}`} id={route.id} from={route.from} />;
       break;
   }
 

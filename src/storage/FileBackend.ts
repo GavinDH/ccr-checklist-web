@@ -1,5 +1,5 @@
-/** The three places the app reads from / writes to inside the root folder. */
-export type FolderKey = 'root' | 'checklists' | 'sessions';
+/** The places the app reads from / writes to inside the root folder. */
+export type FolderKey = 'root' | 'checklists' | 'sessions' | 'setups';
 
 export interface FileInfo {
   id: string;

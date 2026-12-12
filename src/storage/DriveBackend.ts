@@ -8,6 +8,7 @@ const FILE_FIELDS = 'id,name,mimeType,modifiedTime,appProperties,webViewLink';
 export const SUBFOLDERS: Record<Exclude<FolderKey, 'root'>, string> = {
   checklists: 'Checklists',
   sessions: 'Sessions',
+  setups: 'Setups',
 };
 
 export class AuthExpiredError extends Error {
@@ -109,6 +110,7 @@ export class DriveBackend implements FileBackend {
       root,
       checklists: await this.findOrCreateFolder(SUBFOLDERS.checklists, root),
       sessions: await this.findOrCreateFolder(SUBFOLDERS.sessions, root),
+      setups: await this.findOrCreateFolder(SUBFOLDERS.setups, root),
     };
   }
 

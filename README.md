@@ -14,6 +14,12 @@ the native app's PHP/MySQL backend and on-device SQLite database.
 - **Every session you start** is saved as a readable Markdown file in a
   `Sessions` folder. The file is updated on every confirmed check and renamed
   with its status (`ONGOING` → `COMPLETED` / `ABANDONED`).
+- **Setups** (weighting & trim) are readable Markdown files in a `Setups`
+  folder: one page per unique gear configuration (sidemount / backmount single
+  / doubles, CCR / open circuit, suit, cylinders, lights and accessories, salt /
+  fresh water), with where every piece of lead goes and a history of each lead
+  change and each logged dive. Setups you log as "happy" are listed under
+  *Balanced*, the rest under *Needs tuning*.
 - **Settings** (enabled rebreathers, cell deviation threshold, theme, diver
   name) live in `settings.json`.
 - If the app is ever unavailable, you can open the files in Drive and read
@@ -47,9 +53,11 @@ Browser (this app)  ── OAuth token ──▶  Google Identity Services
                                                 ├── settings.json    (enabled checklists, threshold, theme, diver)
                                                 ├── Checklists/
                                                 │   └── kiss-sidewinder-pre-dive.json
-                                                └── Sessions/
-                                                    ├── 2026-12-11 1430 - Kiss Sidewinder Protec - COMPLETED.md
-                                                    └── 2026-12-12 0815 - Kiss Sidewinder Protec - ONGOING.md
+                                                ├── Sessions/
+                                                │   ├── 2026-12-11 1430 - Kiss Sidewinder Protec - COMPLETED.md
+                                                │   └── 2026-12-12 0815 - Kiss Sidewinder Protec - ONGOING.md
+                                                └── Setups/
+                                                    └── Sidemount CCR drysuit.md
 ```
 
 On first sign-in the app creates the folder (default name `CCR Checklists`, in
@@ -99,6 +107,17 @@ account and therefore has their own checklists and history.
   `drive.file` scope below).
 - The app tolerates hand-written files: missing ids are generated, and unknown
   fields are ignored. Broken files are listed with the error instead of crashing.
+
+### Setup files (`Setups/*.md`)
+
+Each file is one gear configuration. It starts with the status (Balanced /
+Needs tuning / Not dived yet / Lead changed), total lead split left · centre ·
+right, the next change you planned, the configuration, a table of where each
+weight sits, and the full history (newest first): every lead change with the
+reason and what moved, and every logged dive with how it felt and what you
+want to change. The app refuses a second page for the same configuration (the
+name, lead and notes don't count), so each configuration keeps one history.
+The app's data follows the same `ccr-checklist-data` marker as session files.
 
 ### Session files (`Sessions/*.md`)
 

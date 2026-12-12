@@ -13,6 +13,7 @@ your checklist history directly in Google Drive — even without the app.
 | --- | --- |
 | \`settings.json\` | Your settings: enabled rebreathers, cell deviation threshold, theme, diver name. |
 | \`Checklists/\` | Checklist definitions — one \`.json\` file per rebreather checklist. |
+| \`Setups/\` | One file per gear configuration: where your lead goes, how much, and a history of every lead change and logged dive. |
 | \`Sessions/\` | One file per checklist you started. The file name shows date, time, checklist and status (ONGOING / COMPLETED / ABANDONED). |
 
 ## Reading a session

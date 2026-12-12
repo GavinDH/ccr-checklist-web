@@ -13,7 +13,10 @@ export type Route =
   | { name: 'checklist-edit'; fileId: string | null }
   | { name: 'start' }
   | { name: 'session'; id: string }
-  | { name: 'settings' };
+  | { name: 'settings' }
+  | { name: 'setups' }
+  | { name: 'setup'; id: string }
+  | { name: 'setup-edit'; id: string | null; from?: string };
 
 export function parseRoute(hash: string): Route {
   const [path, query = ''] = hash.replace(/^#\/?/, '').split('?');
@@ -30,6 +33,11 @@ export function parseRoute(hash: string): Route {
       return parts[1] ? { name: 'session', id: parts[1] } : { name: 'home' };
     case 'settings':
       return { name: 'settings' };
+    case 'setups':
+      if (parts[1] === 'new') return { name: 'setup-edit', id: null, from: params.get('from') ?? undefined };
+      if (parts[1] && parts[2] === 'edit') return { name: 'setup-edit', id: parts[1] };
+      if (parts[1]) return { name: 'setup', id: parts[1] };
+      return { name: 'setups' };
     default:
       return { name: 'home' };
   }
@@ -49,6 +57,13 @@ export function href(route: Route): string {
       return `#/session/${encodeURIComponent(route.id)}`;
     case 'settings':
       return '#/settings';
+    case 'setups':
+      return '#/setups';
+    case 'setup':
+      return `#/setups/${encodeURIComponent(route.id)}`;
+    case 'setup-edit':
+      if (route.id) return `#/setups/${encodeURIComponent(route.id)}/edit`;
+      return route.from ? `#/setups/new?${new URLSearchParams({ from: route.from })}` : '#/setups/new';
   }
 }
 

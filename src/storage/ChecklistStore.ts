@@ -1,6 +1,15 @@
 import { checklistFileName, DEFAULT_CHECKLISTS, parseChecklistJson, serializeChecklist } from '../lib/checklists';
 import { parseSession, serializeSession, sessionFileName, sessionMetadata, summaryFromMetadata } from '../lib/sessionFile';
 import { parseSettings, serializeSettings } from '../lib/settings';
+import {
+  parseSetup,
+  serializeSetup,
+  setupFileName,
+  setupSignature,
+  summarize,
+  type DiveSetup,
+  type SetupSummary,
+} from '../lib/setups';
 import type { AppSettings, ChecklistDefinition, ChecklistFile, ChecklistSession, SessionSummary } from '../lib/types';
 import type { FileBackend } from './FileBackend';
 import { README_CONTENT, README_NAME, SETTINGS_NAME } from './starterContent';
@@ -149,5 +158,86 @@ export class ChecklistStore {
     const files = await this.backend.listFiles('sessions');
     for (const f of files) await this.backend.trashFile(f.id);
     return files.length;
+  }
+
+  // ----- setups (weighting & trim) ------------------------------------------
+
+  async listSetups(): Promise<SetupSummary[]> {
+    const files = (await this.backend.listFiles('setups')).filter((f) => /\.md$/i.test(f.name));
+    const result = await Promise.all(
+      files.map(async (file): Promise<SetupSummary> => {
+        try {
+          return summarize(parseSetup(await this.backend.readText(file), file.id));
+        } catch (e) {
+          return {
+            id: file.id,
+            name: file.name.replace(/\.md$/i, ''),
+            status: 'untested',
+            config: null,
+            totals: { total: 0, left: 0, center: 0, right: 0 },
+            lastEvaluatedAt: null,
+            nextChange: null,
+            updatedAt: file.modifiedTime,
+            signature: `error:${file.id}`,
+            error: (e as Error).message,
+          };
+        }
+      }),
+    );
+    return result.sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  async loadSetup(id: string): Promise<DiveSetup> {
+    return parseSetup(await this.backend.readText({ id, mimeType: MARKDOWN_MIME }), id);
+  }
+
+  /** Finds another setup with the same gear configuration or the same name. */
+  async findDuplicateSetup(setup: Pick<DiveSetup, 'id' | 'name' | 'config'>): Promise<{ match: SetupSummary; reason: 'config' | 'name' } | null> {
+    const signature = setupSignature(setup.config);
+    const name = setup.name.trim().toLowerCase();
+    for (const other of await this.listSetups()) {
+      if (other.id === setup.id || other.error) continue;
+      if (other.signature === signature) return { match: other, reason: 'config' };
+      if (other.name.trim().toLowerCase() === name) return { match: other, reason: 'name' };
+    }
+    return null;
+  }
+
+  /** Creates or updates a setup file. Refuses a second page for the same configuration or name. */
+  async saveSetup(setup: DiveSetup, opts: { checkDuplicates?: boolean } = {}): Promise<DiveSetup> {
+    if (!setup.name.trim()) throw new Error('Give the setup a name.');
+    if (opts.checkDuplicates !== false) {
+      const dup = await this.findDuplicateSetup(setup);
+      if (dup) {
+        throw new DuplicateSetupError(dup.match, dup.reason);
+      }
+    }
+    const content = serializeSetup(setup);
+    const name = setupFileName(setup);
+    if (setup.id) {
+      await this.backend.updateFile(setup.id, { name, content }, MARKDOWN_MIME);
+      return setup;
+    }
+    const created = await this.backend.createFile('setups', name, content, MARKDOWN_MIME);
+    return { ...setup, id: created.id };
+  }
+
+  async deleteSetup(id: string): Promise<void> {
+    await this.backend.trashFile(id);
+  }
+}
+
+export class DuplicateSetupError extends Error {
+  readonly match: SetupSummary;
+  readonly reason: 'config' | 'name';
+  constructor(match: SetupSummary, reason: 'config' | 'name') {
+    super(
+      reason === 'config'
+        ? `"${match.name}" already has exactly this configuration. Each setup gets one page, so update that one instead (or change something that makes this setup different).`
+        : `Another setup is already called "${match.name}". Pick a different name.`,
+    );
+    this.name = 'DuplicateSetupError';
+    this.match = match;
+    this.reason = reason;
   }
 }

@@ -129,6 +129,7 @@ describe('DriveBackend (against a fake Drive API)', () => {
       "Gavin's Checklists",
       'README.md',
       'Sessions',
+      'Setups',
       'kiss-sidewinder-pre-dive.json',
       'settings.json',
     ]);
