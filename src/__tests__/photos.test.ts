@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_CHECKLISTS, normalizeChecklist } from '../lib/checklists';
-import { pickMillivolts, type OcrWord } from '../lib/ocr';
+import { glyphGroups } from '../lib/image';
+import { pickMillivolts, ReadingVoter, type OcrWord } from '../lib/ocr';
 import { parseSession, serializeSession } from '../lib/sessionFile';
 import { addPhoto, completeItem, newSession, photoPairSeconds, removePhoto } from '../lib/sessions';
 import type { PhotoRef } from '../lib/types';
@@ -31,7 +32,7 @@ describe('picking millivolts from recognised words', () => {
       word('10.5', 900, 800),
       word('0.21', 900, 1100), // PPO2
     ];
-    expect(pickMillivolts(words, 3, 'air')).toEqual({
+    expect(pickMillivolts(words, 3, 'air')).toMatchObject({
       values: ['10.2', '10.5', '9.8'],
       numbers: ['10', '42', '10.2', '10.5', '9.8', '0.21'],
     });
@@ -57,9 +58,96 @@ describe('picking millivolts from recognised words', () => {
     expect(pickMillivolts([word('11', 500, 800), word('12', 900, 800), word('10', 1300, 800)], 3, 'air').values).toEqual(['11', '12', '10']);
     expect(pickMillivolts([word('10.2', 500, 800), word('10.5', 900, 800)], 3, 'air').values).toBeNull();
     expect(pickMillivolts([word('10.2', 500, 200), word('10.5', 900, 800), word('9.8', 1300, 1400)], 3, 'air').values).toBeNull();
-    expect(pickMillivolts([], 3, 'oxygen')).toEqual({ values: null, numbers: [] });
+    expect(pickMillivolts([], 3, 'oxygen')).toEqual({ values: null, numbers: [], boxes: [], others: [] });
     // Oxygen values are not taken for an air reading.
     expect(pickMillivolts([word('48.6', 500, 800), word('49.1', 900, 800), word('47.9', 1300, 800)], 3, 'air').values).toBeNull();
+  });
+});
+
+describe('reading the millivolts row', () => {
+  it('prefers the bottom row (line 3: millivolts below the PPO2)', () => {
+    const words = [
+      word('12.0', 300, 200), // a row of plausible-looking numbers higher up
+      word('12.1', 700, 200),
+      word('12.2', 1100, 200),
+      word('11.8', 300, 800),
+      word('10.0', 700, 800),
+      word('12.6', 1100, 800),
+    ];
+    expect(pickMillivolts(words, 3, 'air').values).toEqual(['11.8', '10.0', '12.6']);
+  });
+
+  it('puts back a lost decimal point when that makes the value plausible', () => {
+    const words = [word('11.8', 300, 800), word('10.0', 700, 800), word('126', 1100, 800)];
+    expect(pickMillivolts(words, 3, 'air').values).toEqual(['11.8', '10.0', '12.6']);
+    const oxygen = [word('486', 300, 800), word('49.1', 700, 800), word('47.9', 1100, 800)];
+    expect(pickMillivolts(oxygen, 3, 'oxygen').values).toEqual(['48.6', '49.1', '47.9']);
+  });
+
+  it('returns the boxes of the picked values for the camera overlay', () => {
+    const r = pickMillivolts([word('9.8', 1100, 800), word('10.2', 300, 800), word('10.5', 700, 800), word('0', 300, 100)], 3, 'air');
+    expect(r.boxes.map((b) => (b.x0 + b.x1) / 2)).toEqual([300, 700, 1100]);
+    expect(r.others).toHaveLength(1);
+  });
+});
+
+/** Draws filled rectangles into a black/white ink map. */
+function inkMap(width: number, height: number, rects: [number, number, number, number][]) {
+  const ink = new Uint8Array(width * height);
+  for (const [x0, y0, x1, y1] of rects) for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) ink[y * width + x] = 1;
+  return ink;
+}
+
+describe('finding the numbers on a line', () => {
+  // Three "numbers" of two digits and a decimal point each, 40 px tall,
+  // 6 px between characters and 30 px between numbers.
+  const number = (x: number): [number, number, number, number][] => [
+    [x, 20, x + 14, 59],
+    [x + 20, 20, x + 34, 59],
+    [x + 40, 54, x + 44, 59], // decimal point
+    [x + 50, 20, x + 64, 59],
+  ];
+  const line = [...number(20), ...number(115), ...number(210)];
+
+  it('splits at the wide gaps, not between characters', () => {
+    const groups = glyphGroups(inkMap(300, 80, line), 300, 80);
+    expect(groups.map((g) => [g.x0, g.x1])).toEqual([
+      [20, 84],
+      [115, 179],
+      [210, 274],
+    ]);
+  });
+
+  it('ignores a label just above the numbers and ink touching the sides', () => {
+    const label: [number, number, number, number][] = [
+      [10, 2, 200, 12], // label fragment above, touching the digits' band
+      [292, 0, 299, 79], // bezel at the right edge
+      [0, 30, 6, 50], // cut-off number at the left edge
+    ];
+    const groups = glyphGroups(inkMap(300, 80, [...line, ...label]), 300, 80);
+    expect(groups.map((g) => [g.x0, g.x1])).toEqual([
+      [20, 84],
+      [115, 179],
+      [210, 274],
+    ]);
+  });
+
+  it('finds nothing on an empty line', () => {
+    expect(glyphGroups(new Uint8Array(300 * 80), 300, 80)).toEqual([]);
+  });
+});
+
+describe('steadying live readings', () => {
+  it('offers a reading once it was seen twice, and keeps the most frequent', () => {
+    const voter = new ReadingVoter(2, 6);
+    voter.add(['1.8', '10.0', '12.6']);
+    expect(voter.stable()).toBeNull();
+    voter.add(null);
+    voter.add(['11.8', '10.0', '12.6']);
+    voter.add(['11.8', '10.0', '12.6']);
+    expect(voter.stable()).toEqual(['11.8', '10.0', '12.6']);
+    voter.reset();
+    expect(voter.stable()).toBeNull();
   });
 });
 

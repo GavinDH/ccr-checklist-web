@@ -1,46 +1,8 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Camera, ImageOff, Trash2, X } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { ImageOff, Trash2, X } from 'lucide-react';
 import { useApp } from '../AppContext';
 import { formatDateTime } from '../lib/sessionFile';
 import type { PhotoRef } from '../lib/types';
-
-/**
- * Opens the phone camera (or photo library). Photos are always optional; the
- * button never blocks a checklist step.
- */
-export function PhotoButton(props: {
-  onFile(file: File): void;
-  disabled?: boolean;
-  className?: string;
-  children: ReactNode;
-  label?: string;
-}) {
-  const input = useRef<HTMLInputElement>(null);
-  return (
-    <>
-      <button
-        type="button"
-        className={props.className ?? 'btn surface sm'}
-        disabled={props.disabled}
-        aria-label={props.label}
-        onClick={() => input.current?.click()}
-      >
-        <Camera size={17} /> {props.children}
-      </button>
-      <input
-        ref={input}
-        type="file"
-        accept="image/*"
-        hidden
-        onChange={(e) => {
-          const file = e.target.files?.[0];
-          e.target.value = '';
-          if (file) props.onFile(file);
-        }}
-      />
-    </>
-  );
-}
 
 const urlCache = new Map<string, Promise<string>>();
 

@@ -1,0 +1,310 @@
+import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { Check, ImagePlus, ScanLine, X } from 'lucide-react';
+import { binarize, canvasToJpeg, snapshot } from '../lib/image';
+import { getWorker, pickMillivolts, readLine, ReadingVoter, type Box } from '../lib/ocr';
+import type { CellCount } from '../lib/types';
+
+/** Width the guide box is read at; positions from the reader are in this scale. */
+const LINE_WIDTH = 900;
+
+type CameraState = { status: 'starting' } | { status: 'live' } | { status: 'unavailable'; message: string };
+
+interface Overlay {
+  picked: Box[];
+  others: Box[];
+  values: string[] | null;
+}
+
+/** Where the guide box is on screen and which part of the video it shows. */
+function geometry(stage: HTMLElement, video: HTMLVideoElement) {
+  const sw = stage.clientWidth;
+  const sh = stage.clientHeight;
+  const vw = video.videoWidth;
+  const vh = video.videoHeight;
+  const gw = Math.round(sw * 0.86);
+  const gh = Math.round(Math.min(gw / 4, sh * 0.3));
+  const guide = { x: Math.round((sw - gw) / 2), y: Math.round(sh * 0.45 - gh / 2), width: gw, height: gh };
+  // The video fills the stage like object-fit: cover.
+  const s = Math.max(sw / vw, sh / vh);
+  const dx = (sw - vw * s) / 2;
+  const dy = (sh - vh * s) / 2;
+  const region = { x: (guide.x - dx) / s, y: (guide.y - dy) / s, width: guide.width / s, height: guide.height / s };
+  return { guide, region, stage: { width: sw, height: sh } };
+}
+
+function cameraError(e: unknown): string {
+  const name = e instanceof DOMException ? e.name : '';
+  if (name === 'NotAllowedError' || name === 'SecurityError')
+    return 'Camera access was blocked. Allow the camera for this site in your browser settings, or choose a photo instead.';
+  if (name === 'NotFoundError' || name === 'OverconstrainedError') return 'No camera was found on this device.';
+  if (name === 'NotReadableError') return 'The camera is in use by another app.';
+  if (!window.isSecureContext) return 'The camera only works when the app is opened over https.';
+  return 'The camera could not be started.';
+}
+
+/**
+ * Full-screen camera. In `read` mode it reads the cell millivolts live: the
+ * diver holds the millivolts row (the bottom line on a Shearwater) inside the
+ * guide box, recognised numbers are outlined, and once the same values were
+ * read a few times they can be used. In `photo` mode it is a plain camera.
+ * Either way the diver can choose an existing photo instead.
+ */
+export function CameraSheet(props: {
+  mode: 'read' | 'photo';
+  title: string;
+  hint?: string;
+  cellCount?: CellCount;
+  phase?: 'air' | 'oxygen';
+  onClose(): void;
+  /** The frame as a JPEG, and in read mode the values that were read. */
+  onCapture(photo: Blob, values: string[] | null): void;
+  onFile(file: File): void;
+}) {
+  const video = useRef<HTMLVideoElement>(null);
+  const stage = useRef<HTMLDivElement>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [camera, setCamera] = useState<CameraState>({ status: 'starting' });
+  const [engine, setEngine] = useState<'loading' | 'ready' | 'failed'>('loading');
+  const [geo, setGeo] = useState<ReturnType<typeof geometry> | null>(null);
+  const [overlay, setOverlay] = useState<Overlay>({ picked: [], others: [], values: null });
+  const [stable, setStable] = useState<string[] | null>(null);
+  const [capturing, setCapturing] = useState(false);
+  const { mode, cellCount = 3, phase = 'air' } = props;
+  const onClose = useRef(props.onClose);
+  onClose.current = props.onClose;
+
+  // Start the back camera; stop it when the sheet closes.
+  useEffect(() => {
+    let stream: MediaStream | null = null;
+    let stopped = false;
+    (async () => {
+      try {
+        if (!navigator.mediaDevices?.getUserMedia) throw new Error('unsupported');
+        stream = await navigator.mediaDevices.getUserMedia({
+          audio: false,
+          video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+        });
+        if (stopped || !video.current) return;
+        video.current.srcObject = stream;
+        await video.current.play();
+        setCamera({ status: 'live' });
+      } catch (e) {
+        if (!stopped) setCamera({ status: 'unavailable', message: cameraError(e) });
+      }
+    })();
+    return () => {
+      stopped = true;
+      stream?.getTracks().forEach((t) => t.stop());
+    };
+  }, []);
+
+  // Close with Escape, and keep the page behind from scrolling.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose.current();
+    window.addEventListener('keydown', onKey);
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      document.body.style.overflow = overflow;
+    };
+  }, []);
+
+  // Read the guide box continuously.
+  useEffect(() => {
+    if (camera.status !== 'live' || mode !== 'read') return;
+    let stopped = false;
+    const voter = new ReadingVoter(2, 6);
+    // A found reading stays until another one is confirmed, or the numbers
+    // have been out of view for a while, so the button doesn't flicker.
+    let misses = 0;
+    (async () => {
+      try {
+        await getWorker();
+        if (!stopped) setEngine('ready');
+      } catch {
+        if (!stopped) setEngine('failed');
+        return;
+      }
+      while (!stopped) {
+        const v = video.current;
+        const s = stage.current;
+        if (v && s && v.videoWidth && !document.hidden) {
+          const g = geometry(s, v);
+          setGeo(g);
+          try {
+            const words = await readLine(binarize(v, g.region, LINE_WIDTH));
+            if (stopped) break;
+            const reading = pickMillivolts(words, cellCount, phase);
+            const k = g.guide.width / LINE_WIDTH;
+            const toStage = (b: Box): Box => ({
+              x0: g.guide.x + b.x0 * k,
+              y0: g.guide.y + b.y0 * k,
+              x1: g.guide.x + b.x1 * k,
+              y1: g.guide.y + b.y1 * k,
+            });
+            setOverlay({ picked: reading.boxes.map(toStage), others: reading.others.map(toStage), values: reading.values });
+            voter.add(reading.values);
+            misses = reading.values ? 0 : misses + 1;
+            const found = voter.stable();
+            if (found) setStable((old) => (old?.join(' ') === found.join(' ') ? old : found));
+            else if (misses >= 12) {
+              voter.reset();
+              setStable(null);
+            }
+          } catch {
+            /* a bad frame; try the next one */
+          }
+        }
+        await new Promise((r) => setTimeout(r, 60));
+      }
+    })();
+    return () => {
+      stopped = true;
+    };
+  }, [camera.status, mode, cellCount, phase]);
+
+  // Keep the guide box placed in photo mode and before the first read.
+  useEffect(() => {
+    if (camera.status !== 'live') return;
+    const update = () => video.current && stage.current && video.current.videoWidth && setGeo(geometry(stage.current, video.current));
+    update();
+    window.addEventListener('resize', update);
+    return () => window.removeEventListener('resize', update);
+  }, [camera.status]);
+
+  const capture = async (values: string[] | null) => {
+    const v = video.current;
+    if (!v || !v.videoWidth) return;
+    setCapturing(true);
+    try {
+      const photo = await canvasToJpeg(snapshot(v, v.videoWidth, v.videoHeight));
+      props.onCapture(photo, values);
+    } finally {
+      setCapturing(false);
+    }
+  };
+
+  const live = camera.status === 'live';
+  const status =
+    mode !== 'read'
+      ? null
+      : engine === 'loading'
+        ? 'Loading the number reader… (the first time takes a little longer)'
+        : engine === 'failed'
+          ? 'The number reader could not be loaded. Take a photo or type the values in.'
+          : stable
+            ? 'Check these against your computer.'
+            : overlay.values
+              ? 'Hold steady…'
+              : `Put the millivolts row inside the box (on a Shearwater the bottom line, below the PPO2).`;
+
+  return createPortal(
+    <div className="camera-sheet" role="dialog" aria-modal="true" aria-label={props.title}>
+      <header className="camera-top">
+        <button type="button" className="camera-icon-btn" aria-label="Close camera" onClick={props.onClose}>
+          <X size={22} />
+        </button>
+        <strong>{props.title}</strong>
+        <span style={{ width: 40 }} />
+      </header>
+
+      <div className="camera-stage" ref={stage}>
+        <video ref={video} playsInline muted autoPlay aria-hidden="true" />
+        {camera.status === 'starting' && <div className="camera-message">Starting the camera…</div>}
+        {camera.status === 'unavailable' && <div className="camera-message">{camera.message}</div>}
+        {live && geo && mode === 'read' && (
+          <svg className="camera-overlay" width={geo.stage.width} height={geo.stage.height} aria-hidden="true">
+            <path
+              className="camera-dim"
+              fillRule="evenodd"
+              d={`M0 0H${geo.stage.width}V${geo.stage.height}H0Z M${geo.guide.x} ${geo.guide.y}h${geo.guide.width}v${geo.guide.height}h${-geo.guide.width}Z`}
+            />
+            <rect
+              className={`camera-guide ${stable ? 'locked' : ''}`}
+              x={geo.guide.x}
+              y={geo.guide.y}
+              width={geo.guide.width}
+              height={geo.guide.height}
+              rx={10}
+            />
+            <text className="camera-guide-label" x={geo.guide.x + 4} y={geo.guide.y - 10}>
+              Millivolts (line 3)
+            </text>
+            {overlay.others.map((b, i) => (
+              <rect key={`o${i}`} className="camera-box other" x={b.x0 - 3} y={b.y0 - 3} width={b.x1 - b.x0 + 6} height={b.y1 - b.y0 + 6} rx={4} />
+            ))}
+            {overlay.picked.map((b, i) => (
+              <g key={`p${i}`}>
+                <rect className="camera-box picked" x={b.x0 - 4} y={b.y0 - 4} width={b.x1 - b.x0 + 8} height={b.y1 - b.y0 + 8} rx={5} />
+                <text className="camera-box-label" x={(b.x0 + b.x1) / 2} y={b.y1 + 22} textAnchor="middle">
+                  C{i + 1} {overlay.values?.[i]}
+                </text>
+              </g>
+            ))}
+          </svg>
+        )}
+      </div>
+
+      <footer className="camera-bottom">
+        {mode === 'read' && (
+          <>
+            <div className="camera-reading" aria-live="polite">
+              {(stable ?? overlay.values ?? Array.from({ length: cellCount }, () => '–')).map((v, i) => (
+                <span key={i} className={stable ? 'locked' : ''}>
+                  <small>C{i + 1}</small>
+                  {v}
+                </span>
+              ))}
+            </div>
+            <p className="camera-hint">{props.hint ?? status}</p>
+            <button
+              type="button"
+              className="btn primary block"
+              disabled={!stable || capturing}
+              onClick={() => void capture(stable)}
+            >
+              {stable ? <Check size={18} /> : <ScanLine size={18} />}{' '}
+              {stable ? `Use ${stable.join(' · ')}` : 'Looking for the millivolts…'}
+            </button>
+          </>
+        )}
+        {mode === 'photo' && (
+          <>
+            {props.hint && <p className="camera-hint">{props.hint}</p>}
+            <button
+              type="button"
+              className="camera-shutter"
+              aria-label="Take photo"
+              disabled={!live || capturing}
+              onClick={() => void capture(null)}
+            />
+          </>
+        )}
+        <div className="camera-actions">
+          {mode === 'read' && live && (
+            <button type="button" className="btn ghost sm" disabled={capturing} onClick={() => void capture(null)}>
+              Save photo, type values myself
+            </button>
+          )}
+          <button type="button" className="btn ghost sm" onClick={() => fileInput.current?.click()}>
+            <ImagePlus size={16} /> Choose a photo
+          </button>
+        </div>
+        <input
+          ref={fileInput}
+          type="file"
+          accept="image/*"
+          hidden
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            e.target.value = '';
+            if (file) props.onFile(file);
+          }}
+        />
+      </footer>
+    </div>,
+    document.body,
+  );
+}

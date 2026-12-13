@@ -20,9 +20,11 @@ the native app's PHP/MySQL backend and on-device SQLite database.
   fresh water), with where every piece of lead goes and a history of each lead
   change and each logged dive. Setups you log as "happy" are listed under
   *Balanced*, the rest under *Needs tuning*.
-- **Photos** are optional. On a millivolt step, *Read from photo* takes a
-  picture of your dive computer, reads the cell mV on the device (no upload to
-  any OCR service) and fills them in for you to check. Steps such as the
+- **Photos** are optional. On a millivolt step, *Scan* opens the camera and
+  reads the cell mV live on the device (no upload to any OCR service): hold
+  the millivolts row (line 3 on a Shearwater, below the PPO2) in the guide
+  box, recognised numbers are outlined, and once the same values were read a
+  few times you can use them. The frame is kept as a photo. Steps such as the
   negative and positive check can ask for a *before* photo and an *after*
   photo a few minutes later, with a countdown. Photos are saved as JPEGs in a
   `Photos` folder and listed in the session file; nothing is blocked if you
@@ -147,17 +149,26 @@ Each file contains:
 
 Deleting a session from the app also moves its photos to the Drive trash.
 
-### Reading millivolts from a photo
+### Reading millivolts with the camera
 
-The photo is read in the browser with [tesseract.js](https://github.com/naptha/tesseract.js).
+The camera picture is read in the browser with [tesseract.js](https://github.com/naptha/tesseract.js).
 The engine and English model are copied from `node_modules` into `public/ocr`
 before every `dev` and `build` (`npm run ocr-assets`), so the app never loads
-them from a CDN. They are downloaded only the first time someone uses *Read
-from photo* (about 7 MB, then cached by the browser). The reader looks for
-decimal numbers in the plausible range (air 5–25 mV, oxygen 25–130 mV) that sit
-on one row, and orders them left to right as C1, C2, C3… If it can't find
-enough, the photo is still saved and you type the values in. Always check the
-filled-in values against your computer.
+them from a CDN. They are downloaded only the first time someone scans (about
+7 MB, then cached by the browser).
+
+Several times a second the app takes the part of the frame inside the guide
+box and turns it black-on-white (the brightest colour channel, so green,
+yellow, red or white digits all work). It finds each number from the gaps
+between them, reads every number on its own, and keeps values in the plausible
+range (air 5–25 mV, oxygen 25–130 mV), C1, C2, C3… from left to right. A
+reading is offered once it was seen in at least two of the last six frames.
+A decimal point the reader missed is put back when only that makes the value
+plausible (`126` in air → `12.6`).
+
+The camera needs https (or localhost). *Choose a photo* reads an existing
+picture instead; that is less reliable because the whole picture is searched.
+Always check the filled-in values against your computer.
 
 A copy of the checklist definition is stored inside each session, so editing
 or deleting a checklist never changes past sessions.
@@ -235,8 +246,8 @@ src/
     cellCalibration.ts      millivolt parsing + linearity math (ported from the native app)
     sessions.ts             session lifecycle: complete item, auto-complete, abandon, linked calibration values
     sessionFile.ts          session ⇄ human-readable Markdown file, file names, Drive metadata
-    ocr.ts                  reads cell millivolts from a photo (tesseract.js, runs on the device)
-    image.ts                photo compression and black/white preparation for reading
+    ocr.ts                  reads cell millivolts (tesseract.js, runs on the device), live-reading voter
+    image.ts                photo compression, black/white preparation, splitting a line into numbers
     settings.ts             settings.json parsing with defaults
   pages/                    Landing, Home, Checklists, Checklist editor, Start, Session, Settings
 ```
