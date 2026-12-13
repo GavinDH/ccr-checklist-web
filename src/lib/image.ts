@@ -120,6 +120,12 @@ export function binarize(
   focus?: { x: number; y: number; width: number; height: number },
   /** Reuse the canvas kept under this key (see `pooledCanvas`). */
   poolKey?: string,
+  /**
+   * Compare each pixel with its surroundings (this many output pixels around
+   * it) instead of using one threshold, so a bright bezel or glare in view
+   * doesn't hide the digits. Should be about twice the digit height.
+   */
+  adaptive?: number,
 ): HTMLCanvasElement {
   const scale = width / region.width;
   const height = Math.max(1, Math.round(region.height * scale));
@@ -155,6 +161,12 @@ export function binarize(
     const t = Math.min(255, Math.max(0, ((v - min) * 255) / range));
     return invert ? 255 - t : t;
   };
+  if (adaptive) {
+    adaptiveThreshold(gray, canvas.width, canvas.height, Math.max(4, Math.round(adaptive)), invert);
+    for (let i = 0, j = 0; i < px.length; i += 4, j++) px[i] = px[i + 1] = px[i + 2] = gray[j];
+    ctx.putImageData(data, 0, 0);
+    return canvas;
+  }
   for (let j = 0; j < n; j++) sample[j] = norm(sample[j]);
   const threshold = otsuThreshold(sample.subarray(0, n));
   for (let i = 0, j = 0; i < px.length; i += 4, j++) {
@@ -162,6 +174,45 @@ export function binarize(
   }
   ctx.putImageData(data, 0, 0);
   return canvas;
+}
+
+/**
+ * In place: 0 (ink) where a pixel stands out from the mean of the
+ * (2r+1)² pixels around it, else 255. `invert`: ink is brighter than its
+ * surroundings (lit digits on a dark screen).
+ */
+function adaptiveThreshold(gray: Float32Array, w: number, h: number, r: number, invert: boolean) {
+  const W = w + 1;
+  const sum = new Float64Array(W * (h + 1));
+  const sq = new Float64Array(W * (h + 1));
+  for (let y = 0; y < h; y++) {
+    let rs = 0;
+    let rq = 0;
+    for (let x = 0; x < w; x++) {
+      const v = gray[y * w + x];
+      rs += v;
+      rq += v * v;
+      sum[(y + 1) * W + x + 1] = sum[y * W + x + 1] + rs;
+      sq[(y + 1) * W + x + 1] = sq[y * W + x + 1] + rq;
+    }
+  }
+  for (let y = 0; y < h; y++) {
+    const y0 = Math.max(0, y - r);
+    const y1 = Math.min(h, y + r + 1);
+    for (let x = 0; x < w; x++) {
+      const x0 = Math.max(0, x - r);
+      const x1 = Math.min(w, x + r + 1);
+      const n = (y1 - y0) * (x1 - x0);
+      const s = sum[y1 * W + x1] - sum[y0 * W + x1] - sum[y1 * W + x0] + sum[y0 * W + x0];
+      const q = sq[y1 * W + x1] - sq[y0 * W + x1] - sq[y1 * W + x0] + sq[y0 * W + x0];
+      const mean = s / n;
+      const sd = Math.sqrt(Math.max(0, q / n - mean * mean));
+      const d = invert ? gray[y * w + x] - mean : mean - gray[y * w + x];
+      // Far enough from the surroundings, both in absolute terms and
+      // compared with how much they vary.
+      gray[y * w + x] = d > Math.max(24, sd * 0.4) ? 0 : 255;
+    }
+  }
 }
 
 /** Prepares a whole photo for text recognition (see `binarize`). */

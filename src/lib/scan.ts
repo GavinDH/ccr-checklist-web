@@ -327,8 +327,10 @@ async function scanArea(
   toResult: (b: Box) => Box,
   cellCount: CellCount,
   phase: 'air' | 'oxygen',
+  /** See `binarize`: the neighbourhood for a local threshold, in source pixels. */
+  adaptive?: number,
 ): Promise<ScanResult> {
-  const line = binarize(source, area, lineWidth, focus, 'scan-line');
+  const line = binarize(source, area, lineWidth, focus, 'scan-line', adaptive && (adaptive * lineWidth) / area.width);
   const k = lineWidth / area.width;
   const ctx = line.getContext('2d', { willReadFrequently: true })!;
   const { data } = ctx.getImageData(0, 0, line.width, line.height);
@@ -400,8 +402,10 @@ export async function scanFrame(
   const { width: sw, height: sh } = sizeOf(source, sourceSize);
   const x0 = Math.max(0, region.x - region.width * 0.35);
   const x1 = Math.min(sw, region.x + region.width * 1.35);
-  const y0 = Math.max(0, region.y - region.height * 0.6);
-  const y1 = Math.min(sh, region.y + region.height * 1.6);
+  // As far above the box as below it: a row held a little high or low is
+  // still read; rows nearest the middle of the box go first.
+  const y0 = Math.max(0, region.y - region.height * 1.1);
+  const y1 = Math.min(sh, region.y + region.height * 2.1);
   const area = { x: x0, y: y0, width: x1 - x0, height: y1 - y0 };
   // The guide box is read 900 px wide; the margin around it at the same scale.
   const lineWidth = Math.round((900 * area.width) / region.width);
@@ -430,8 +434,19 @@ export async function scanFrame(
     }),
     cellCount,
     phase,
+    region.height * NEIGHBOURHOOD[frameCount++ % NEIGHBOURHOOD.length],
   );
 }
+
+/**
+ * Local threshold neighbourhoods (see `binarize`), as a fraction of the
+ * guide box height, taken in turn frame after frame: the smaller suits
+ * small digits, the larger big ones (the whole number stays readable).
+ */
+let NEIGHBOURHOOD = [1, 1.6];
+let frameCount = 0;
+/** For testing. */
+export const setNeighbourhood = (v: number[]) => (NEIGHBOURHOOD = v);
 
 const k = (area: Area, lineWidth: number) => lineWidth / area.width;
 

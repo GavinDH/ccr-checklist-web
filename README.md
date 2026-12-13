@@ -158,11 +158,13 @@ them from a CDN. They are downloaded only the first time someone scans (about
 7 MB, then cached by the browser).
 
 Several times a second the app takes the guide box plus a margin around it
-(so a drifting or closer hand doesn't lose the row) and turns it
-black-on-white, with the threshold taken from the guide box (the brightest
-colour channel, so green, yellow, red or white digits all work, and a bright
-bezel around the screen doesn't matter). It then splits the picture into
-shapes:
+(about one box height above and below, so a row held a little high or low is
+still read) and turns it black-on-white. It uses the brightest colour channel,
+so green, yellow, red or white digits all work. Each pixel is compared with
+its own surroundings rather than with one threshold, so a bright bezel or glare
+in the box doesn't hide the digits; the size of that neighbourhood alternates
+between frames to suit both small (far) and large (close) digits. It then
+splits the picture into shapes:
 
 - shapes of digit height whose bottoms line up form a row (a tilted phone is
   fine); the row nearest the guide box is read first;
@@ -179,7 +181,9 @@ A row is only accepted when all values are in the expected range (air
 misread). Readings are voted on per cell over the last ten frames: a value is
 offered once it leads in at least three frames and most of them.
 
-The camera needs https (or localhost). *Choose a photo* reads an existing
+Phones with several back lenses can switch between them by themselves (the
+picture jumps); the button at the top right picks a camera, and the choice is
+remembered on that device. The camera needs https (or localhost). *Choose a photo* reads an existing
 picture instead; that is less reliable because the whole picture is searched.
 Always check the filled-in values against your computer.
 

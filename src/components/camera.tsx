@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, ImagePlus, ScanLine, X } from 'lucide-react';
+import { Check, ImagePlus, ScanLine, SwitchCamera, X } from 'lucide-react';
 import { canvasToJpeg, snapshot } from '../lib/image';
 import { getWorker, type Box } from '../lib/ocr';
 import { CellVoter, scanFrame } from '../lib/scan';
 import type { CellCount } from '../lib/types';
+
+const CAMERA_KEY = 'ccr-camera-device';
 
 type CameraState = { status: 'starting' } | { status: 'live' } | { status: 'unavailable'; message: string };
 
@@ -68,27 +70,35 @@ export function CameraSheet(props: {
   const [overlay, setOverlay] = useState<Overlay>({ picked: [], others: [], values: null });
   const [stable, setStable] = useState<string[] | null>(null);
   const [tooSmall, setTooSmall] = useState(false);
+  const [deviceId, setDeviceId] = useState(() => localStorage.getItem(CAMERA_KEY) ?? '');
+  const [currentDevice, setCurrentDevice] = useState('');
+  const [cameras, setCameras] = useState<MediaDeviceInfo[]>([]);
   const [frameError, setFrameError] = useState<string | null>(null);
   const [capturing, setCapturing] = useState(false);
   const { mode, cellCount = 3, phase = 'air' } = props;
   const onClose = useRef(props.onClose);
   onClose.current = props.onClose;
 
-  // Start the back camera; stop it when the sheet closes.
+  // Start the back camera (or the one chosen before); stop it when the sheet closes.
   useEffect(() => {
     let stream: MediaStream | null = null;
     let stopped = false;
     (async () => {
       try {
         if (!navigator.mediaDevices?.getUserMedia) throw new Error('unsupported');
-        stream = await navigator.mediaDevices.getUserMedia({
-          audio: false,
-          video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } },
-        });
+        const size = { width: { ideal: 1920 }, height: { ideal: 1080 } };
+        const open = (video: MediaTrackConstraints) => navigator.mediaDevices.getUserMedia({ audio: false, video: { ...video, ...size } });
+        stream = deviceId
+          ? await open({ deviceId: { exact: deviceId } }).catch(() => open({ facingMode: { ideal: 'environment' } }))
+          : await open({ facingMode: { ideal: 'environment' } });
         if (stopped || !video.current) return;
         video.current.srcObject = stream;
         await video.current.play();
         setCamera({ status: 'live' });
+        setCurrentDevice(stream.getVideoTracks()[0]?.getSettings().deviceId ?? '');
+        // Labels are only known once the camera is allowed.
+        const inputs = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'videoinput' && d.deviceId);
+        if (!stopped) setCameras(inputs);
       } catch (e) {
         if (!stopped) setCamera({ status: 'unavailable', message: cameraError(e) });
       }
@@ -97,7 +107,19 @@ export function CameraSheet(props: {
       stopped = true;
       stream?.getTracks().forEach((t) => t.stop());
     };
-  }, []);
+  }, [deviceId]);
+
+  // Phones with several back lenses may switch between them by themselves
+  // (the picture jumps); the diver can pick one, which is remembered.
+  const switchCamera = () => {
+    if (cameras.length < 2) return;
+    const i = cameras.findIndex((c) => c.deviceId === currentDevice);
+    const next = cameras[(i + 1) % cameras.length].deviceId;
+    localStorage.setItem(CAMERA_KEY, next);
+    setCamera({ status: 'starting' });
+    setDeviceId(next);
+  };
+  const cameraName = cameras.find((c) => c.deviceId === currentDevice)?.label;
 
   // Close with Escape, and keep the page behind from scrolling.
   useEffect(() => {
@@ -146,11 +168,26 @@ export function CameraSheet(props: {
               x1: g.guide.x + b.x1 * g.guide.width,
               y1: g.guide.y + b.y1 * g.guide.height,
             });
-            setOverlay({ picked: reading.picked.map(toStage), others: reading.others.map(toStage), values: reading.values });
+            misses = reading.values ? 0 : misses + 1;
+            // Steady boxes: ease towards the new place, and keep the last
+            // boxes through a few frames where nothing was read.
+            const picked = reading.picked.map(toStage);
+            const missed = misses;
+            setOverlay((old) => {
+              if (!picked.length) return missed < 3 ? { ...old, others: reading.others.map(toStage) } : { picked: [], others: reading.others.map(toStage), values: null };
+              const eased =
+                old.picked.length === picked.length
+                  ? picked.map((b, i) => {
+                      const o = old.picked[i];
+                      const mix = (a: number, c: number) => a * 0.4 + c * 0.6;
+                      return { x0: mix(o.x0, b.x0), y0: mix(o.y0, b.y0), x1: mix(o.x1, b.x1), y1: mix(o.y1, b.y1) };
+                    })
+                  : picked;
+              return { picked: eased, others: reading.others.map(toStage), values: reading.values };
+            });
             // Digits under ~30% of the box height are hard to read: ask to come closer.
             setTooSmall(!reading.values && reading.digitHeight > 0 && reading.digitHeight < g.region.height * 0.3);
             voter.add(reading.values);
-            misses = reading.values ? 0 : misses + 1;
             const found = voter.stable();
             if (found) setStable((old) => (old?.join(' ') === found.join(' ') ? old : found));
             else if (misses >= 15) {
@@ -176,8 +213,13 @@ export function CameraSheet(props: {
     if (camera.status !== 'live') return;
     const update = () => video.current && stage.current && video.current.videoWidth && setGeo(geometry(stage.current, video.current));
     update();
+    const observer = new ResizeObserver(update);
+    if (stage.current) observer.observe(stage.current);
     window.addEventListener('resize', update);
-    return () => window.removeEventListener('resize', update);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', update);
+    };
   }, [camera.status]);
 
   const capture = async (values: string[] | null) => {
@@ -218,8 +260,23 @@ export function CameraSheet(props: {
         <button type="button" className="camera-icon-btn" aria-label="Close camera" onClick={props.onClose}>
           <X size={22} />
         </button>
-        <strong>{props.title}</strong>
-        <span style={{ width: 40 }} />
+        <strong className="camera-title">
+          {props.title}
+          {cameras.length > 1 && cameraName && <small>{cameraName}</small>}
+        </strong>
+        {cameras.length > 1 ? (
+          <button
+            type="button"
+            className="camera-icon-btn"
+            aria-label={`Switch camera${cameraName ? ` (now: ${cameraName})` : ''}`}
+            title={cameraName}
+            onClick={switchCamera}
+          >
+            <SwitchCamera size={20} />
+          </button>
+        ) : (
+          <span style={{ width: 40 }} />
+        )}
       </header>
 
       <div className="camera-stage" ref={stage}>
@@ -270,7 +327,7 @@ export function CameraSheet(props: {
                 </span>
               ))}
             </div>
-            <p className="camera-hint">{props.hint ?? status}</p>
+            <p className="camera-hint fixed">{props.hint ?? status}</p>
             <button
               type="button"
               className="btn primary block"
@@ -295,8 +352,8 @@ export function CameraSheet(props: {
           </>
         )}
         <div className="camera-actions">
-          {mode === 'read' && live && (
-            <button type="button" className="btn ghost sm" disabled={capturing} onClick={() => void capture(null)}>
+          {mode === 'read' && (
+            <button type="button" className="btn ghost sm" disabled={!live || capturing} onClick={() => void capture(null)}>
               Save photo, type values myself
             </button>
           )}
