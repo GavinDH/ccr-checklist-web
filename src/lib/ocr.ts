@@ -10,11 +10,27 @@
 
 import type { CellCount } from './types';
 
-/** Plausible millivolt ranges per calibration phase. */
-const RANGE = {
-  air: { min: 5, max: 25 },
-  oxygen: { min: 25, max: 130 },
+/**
+ * Expected cell millivolts per calibration phase: in air (also during the
+ * negative check on air) a cell reads 6.5–13 mV, in 100% oxygen above 30 mV.
+ * The oxygen maximum only keeps nonsense out of camera readings.
+ */
+export const MILLIVOLT_RANGE = {
+  air: { min: 6.5, max: 13 },
+  oxygen: { min: 30, max: 130 },
 } as const;
+const RANGE = MILLIVOLT_RANGE;
+
+/** Cells whose entered value is outside the expected range, e.g. "C2 14.1 mV". */
+export function millivoltsOutOfRange(values: Record<string, string> | undefined, phase: 'air' | 'oxygen'): string[] {
+  const { min, max } = MILLIVOLT_RANGE[phase];
+  return Object.entries(values ?? {}).flatMap(([cell, text]) => {
+    const n = Number(String(text).trim().replace(',', '.'));
+    if (!String(text).trim() || !Number.isFinite(n)) return [];
+    const out = phase === 'air' ? n < min || n > max : n < min;
+    return out ? [`${cell.toUpperCase()} ${text} mV`] : [];
+  });
+}
 
 export interface Box {
   x0: number;

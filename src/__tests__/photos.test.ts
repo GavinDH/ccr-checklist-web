@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_CHECKLISTS, normalizeChecklist } from '../lib/checklists';
-import { pickMillivolts, type OcrWord } from '../lib/ocr';
+import { millivoltsOutOfRange, pickMillivolts, type OcrWord } from '../lib/ocr';
 import { CellVoter, findRows, shapes } from '../lib/scan';
 import { parseSession, serializeSession } from '../lib/sessionFile';
 import { addPhoto, completeItem, newSession, photoPairSeconds, removePhoto } from '../lib/sessions';
@@ -97,6 +97,24 @@ function inkMap(width: number, height: number, rects: [number, number, number, n
   for (const [x0, y0, x1, y1] of rects) for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) ink[y * width + x] = 1;
   return ink;
 }
+
+describe('expected millivolt ranges', () => {
+  it('reads air values only between 6.5 and 13 mV, oxygen only above 30 mV', () => {
+    const row = (a: string, b: string, c: string) => [word(a, 300, 800), word(b, 700, 800), word(c, 1100, 800)];
+    expect(pickMillivolts(row('6.5', '9.8', '13.0'), 3, 'air').values).toEqual(['6.5', '9.8', '13.0']);
+    expect(pickMillivolts(row('6.4', '9.8', '10.0'), 3, 'air').values).toBeNull();
+    expect(pickMillivolts(row('10.2', '13.1', '10.0'), 3, 'air').values).toBeNull();
+    expect(pickMillivolts(row('30.0', '48.6', '61.2'), 3, 'oxygen').values).toEqual(['30.0', '48.6', '61.2']);
+    expect(pickMillivolts(row('29.9', '48.6', '61.2'), 3, 'oxygen').values).toBeNull();
+  });
+
+  it('lists entered cells outside the expected range', () => {
+    expect(millivoltsOutOfRange({ c1: '10.2', c2: '14.1', c3: '6.2' }, 'air')).toEqual(['C2 14.1 mV', 'C3 6.2 mV']);
+    expect(millivoltsOutOfRange({ c1: '48.6', c2: '28', c3: '' }, 'oxygen')).toEqual(['C2 28 mV']);
+    expect(millivoltsOutOfRange({ c1: '9,8', c2: 'x' }, 'air')).toEqual([]);
+    expect(millivoltsOutOfRange(undefined, 'oxygen')).toEqual([]);
+  });
+});
 
 describe('finding the numbers on a row', () => {
   // "11.8  10.0  12.6"-like row: digits 40 px tall, 6 px apart, a decimal

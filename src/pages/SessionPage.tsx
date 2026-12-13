@@ -20,6 +20,7 @@ import { CameraSheet } from '../components/camera';
 import { PhotoThumb, primePhotoUrl } from '../components/photos';
 import { compressImage } from '../lib/image';
 import { readPhotoMillivolts } from '../lib/scan';
+import { MILLIVOLT_RANGE, millivoltsOutOfRange } from '../lib/ocr';
 import { EmptyState, Loading, PageHeader, ProgressBar, StatusPill } from '../components/ui';
 import {
   cellIds,
@@ -633,6 +634,21 @@ function CalibrationPanel(props: {
                 </label>
               ))}
             </div>
+            {(() => {
+              const out = millivoltsOutOfRange(props.value[phase], phase);
+              if (!out.length) return null;
+              const { min, max } = MILLIVOLT_RANGE[phase];
+              return (
+                <div className="callout warning" role="status">
+                  <TriangleAlert size={16} />
+                  <span>
+                    {out.join(', ')} {out.length === 1 ? 'is' : 'are'} outside the expected{' '}
+                    {phase === 'air' ? `${min}–${max} mV in air` : `range: above ${min} mV in oxygen`}. Check the value and the cell
+                    before diving.
+                  </span>
+                </div>
+              );
+            })()}
             {state?.status === 'reading' && (
               <span className="muted small inline-icon">
                 <span className="spinner" style={{ width: 14, height: 14, borderWidth: 2 }} /> Reading the numbers from the photo… The

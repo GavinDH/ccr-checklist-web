@@ -174,8 +174,8 @@ shapes:
   there are digit shapes (a "1" is easily lost), the digits are read one by
   one, and a narrow upright shape is a 1.
 
-A row is only accepted when all values are in the plausible range (air
-5–25 mV, oxygen 25–130 mV) and written the same way (`8 10.0 12.6` is a
+A row is only accepted when all values are in the expected range (air
+6.5–13 mV, also for the negative check on air; 100% oxygen above 30 mV) and written the same way (`8 10.0 12.6` is a
 misread). Readings are voted on per cell over the last ten frames: a value is
 offered once it leads in at least three frames and most of them.
 
