@@ -101,8 +101,11 @@ export function findRows(all: Shape[], width: number, height: number): Row[] {
     for (const chain of chains) {
       const last = chain[chain.length - 1];
       const size = Math.max(h(last), h(s));
+      const small = Math.min(h(last), h(s));
       const dist = Math.abs(s.y1 - last.y1);
-      if (dist <= size * 0.25 && s.x0 - last.x1 <= size * 2.5 && s.x0 > last.x0 && dist < bestDist) {
+      // Bottoms aligned, similar heights (a digit may carry a label fragment
+      // on top, but not double height), and close enough horizontally.
+      if (dist <= small * 0.3 && size <= small * 1.8 && s.x0 - last.x1 <= size * 2.5 && s.x0 > last.x0 && dist < bestDist) {
         best = chain;
         bestDist = dist;
       }
@@ -141,7 +144,9 @@ export function findRows(all: Shape[], width: number, height: number): Row[] {
     const splitAt = Math.max(H * 0.32, Math.min(H * 0.6, typical * 2.4));
     const numbers: Shape[][] = [[parts[0]]];
     parts.slice(1).forEach((p, i) => {
-      if (gaps[i] > splitAt) numbers.push([]);
+      // A decimal point belongs to the digits on both sides of it.
+      const nextToDot = dots.includes(p) || dots.includes(parts[i]);
+      if (gaps[i] > splitAt && !nextToDot) numbers.push([]);
       numbers[numbers.length - 1].push(p);
     });
     const clipTop = Math.max(0, top - Math.round(H * 0.12));
@@ -151,6 +156,12 @@ export function findRows(all: Shape[], width: number, height: number): Row[] {
       y1: Math.max(...digits.map((s) => s.y1)),
       numbers: numbers
         .filter((n) => n.some((s) => dots.indexOf(s) < 0))
+        // Millivolts have one decimal: anything after the first digit past the
+        // decimal point is something next to the number (text, dust, bezel).
+        .map((n) => {
+          const dot = n.findIndex((s) => dots.includes(s));
+          return dot >= 0 && dot + 2 < n.length ? n.slice(0, dot + 2) : n;
+        })
         .map((n) => ({
           x0: Math.min(...n.map((s) => s.x0)),
           y0: Math.max(clipTop, Math.min(...n.map((s) => s.y0))),
@@ -231,24 +242,64 @@ export async function readNumber(
   const place = (digits: string) =>
     decimals > 0 && decimals < digits.length ? `${digits.slice(0, digits.length - decimals)}.${digits.slice(-decimals)}` : digits;
 
-  const whole = await recognize(render(labels, width, n, n.parts, n.clipTop, 72), false);
-  const digits = whole.text.replace(/\D/g, '');
-  // Each digit shape holds at least one digit; narrow "1"s may share a shape.
-  if (digits.length >= digitShapes.length && digits.length <= expected + 2) return { text: place(digits), confidence: whole.confidence };
+  // A "1" is the only narrow upright digit: narrow shapes are 1s, and the
+  // reader's other digits belong to the wide shapes, in order. This settles
+  // the reader's usual mistakes: a dropped "1" ("1.8" for 11.8) or a wide
+  // digit read as "1".
+  const info = digitShapes.map((s) => {
+    const count = digitsIn(s, digitWidth, row.height);
+    // Narrow compared with the other digits of the row, not with its height:
+    // fonts differ, and a condensed "8" can be narrow too.
+    return { s, count, one: count === 1 && w(s) <= digitWidth * 0.8 && s.area >= w(s) * h(s) * 0.45 };
+  });
+  const wideDigits = info.filter((i) => !i.one).reduce((sum, i) => sum + i.count, 0);
+  const assign = (digits: string): string | null => {
+    const others = digits.replace(/1/g, '');
+    if (others.length !== wideDigits) return null;
+    let k = 0;
+    return info.map((i) => (i.one ? '1' : others.slice(k, (k += i.count)))).join('');
+  };
 
-  // Digits were lost: read each digit shape on its own.
+  const narrow = info.filter((i) => i.one).length;
+  // A complete reading must agree with the shapes: narrow shapes are 1s and
+  // a single wide shape is not.
+  const agrees = (digits: string) => {
+    let k = 0;
+    return info.every((i) => {
+      const part = digits.slice(k, (k += i.count));
+      return i.one ? part === '1' : !(i.count === 1 && part === '1');
+    });
+  };
+
+  // Small digits are sometimes read better at another size.
+  for (const size of [72, 100, 52]) {
+    const whole = await recognize(render(labels, width, n, n.parts, n.clipTop, size), false);
+    const digits = whole.text.replace(/\D/g, '');
+    if (digits.length === expected && agrees(digits)) return { text: place(digits), confidence: whole.confidence };
+    // The reader dropped 1s: put them back where the narrow shapes are.
+    if (narrow && digits.length < expected && (digits.match(/1/g)?.length ?? 0) <= narrow) {
+      const assigned = assign(digits);
+      if (assigned) return { text: place(assigned), confidence: whole.confidence };
+    }
+    // No narrow shape to check against (touching 1s count as one shape):
+    // accept a reading with a digit for every shape.
+    if (!narrow && digits.length > expected && digits.length <= expected + 2) {
+      return { text: place(digits), confidence: whole.confidence };
+    }
+    if (row.height >= 70) break; // large digits: one try, then digit by digit
+  }
+
+  // Read the wide digit shapes one by one; narrow ones are 1s.
   let joined = '';
   let confidence = 100;
-  for (const s of digitShapes) {
-    const one = digitsIn(s, digitWidth, row.height) === 1;
-    // A narrow upright shape is a "1" (the reader often drops a lone "1").
-    if (one && w(s) <= row.height * 0.42 && s.area >= w(s) * h(s) * 0.5) {
+  for (const i of info) {
+    if (i.one) {
       joined += '1';
       continue;
     }
-    const r = await recognize(render(labels, width, s, [s], n.clipTop, 72), one);
+    const r = await recognize(render(labels, width, i.s, [i.s], n.clipTop, 72), i.count === 1);
     const d = r.text.replace(/\D/g, '');
-    if (!d || (one && d.length > 2)) return null;
+    if (d.length !== i.count || (i.count === 1 && d === '1')) return null;
     joined += d;
     confidence = Math.min(confidence, r.confidence);
   }
@@ -257,6 +308,8 @@ export async function readNumber(
 
 export interface ScanResult {
   values: string[] | null;
+  /** Digit height of the best row found, in source pixels (0 when none). */
+  digitHeight: number;
   /** Boxes as fractions of the guide region (x 0..1 across, y 0..1 top to bottom; may reach outside). */
   picked: Box[];
   others: Box[];
@@ -287,6 +340,15 @@ async function scanArea(
   const { data } = ctx.getImageData(0, 0, line.width, line.height);
   const ink = new Uint8Array(line.width * line.height);
   for (let i = 0; i < ink.length; i++) ink[i] = data[i * 4] < 128 ? 1 : 0;
+  // A label right above a row can touch its digits and hide them inside one
+  // big shape. Cut a thin line just above every row found, then look again.
+  const first = findRows(shapes(ink, line.width, line.height).shapes, line.width, line.height);
+  for (const r of first) {
+    if (r.numbers.length < 2) continue;
+    const x0 = Math.max(0, Math.min(...r.numbers.map((n) => n.x0)) - r.height * 2);
+    const x1 = Math.min(line.width - 1, Math.max(...r.numbers.map((n) => n.x1)) + r.height * 2);
+    for (let y = Math.max(0, r.y0 - 1); y <= r.y0; y++) ink.fill(0, y * line.width + x0, y * line.width + x1 + 1);
+  }
   const { labels, shapes: all } = shapes(ink, line.width, line.height);
   const rows = order(
     findRows(all, line.width, line.height).filter((r) => r.numbers.length >= cellCount),
@@ -295,8 +357,14 @@ async function scanArea(
 
   const seen: Box[] = [];
   for (const row of rows) {
-    const plain = row.numbers.flatMap((n) => n.parts.filter((_, i) => n.pattern[i] === 'd')).filter((s) => w(s) >= row.height * 0.4);
-    const digitWidth = median(plain.map(w)) || row.height * 0.55;
+    // Typical digit width in this font: the median width of the row's digits
+    // (touching "11"s or dust make the widest ones unreliable).
+    const widths = row.numbers
+      .flatMap((n) => n.parts.filter((_, i) => n.pattern[i] === 'd'))
+      .filter((s) => h(s) <= row.height * 1.25)
+      .map(w)
+      .sort((a, b) => a - b);
+    const digitWidth = widths[Math.floor(widths.length / 2)] || row.height * 0.5;
     const words: OcrWord[] = [];
     for (const n of row.numbers.slice(0, 6)) {
       const r = await readNumber(labels, line.width, row, n, digitWidth);
@@ -308,12 +376,13 @@ async function scanArea(
       const picked = reading.boxes.map(toResult);
       return {
         values: reading.values,
+        digitHeight: row.height / k,
         picked,
         others: seen.filter((b) => !picked.some((p) => Math.abs(p.x0 - b.x0) < 1e-3 && Math.abs(p.y0 - b.y0) < 1e-3)),
       };
     }
   }
-  return { values: null, picked: [], others: seen };
+  return { values: null, digitHeight: rows.length ? rows[0].height / k : 0, picked: [], others: seen };
 }
 
 const sizeOf = (source: CanvasImageSource, size?: { width: number; height: number }) => ({
@@ -350,9 +419,15 @@ export async function scanFrame(
     region,
     (rows, k) =>
       rows
-        .filter((r) => r.height >= region.height * k * 0.2)
-        .sort((a, b) => Math.abs((a.y0 + a.y1) / 2 / k + area.y - centre) - Math.abs((b.y0 + b.y1) / 2 / k + area.y - centre))
-        .slice(0, 2),
+        // Small digits are fine (the whole computer in view); rows of
+        // decimal numbers like "11.8" go first, then the nearest to the box.
+        .filter((r) => r.height >= 10)
+        .sort((a, b) => {
+          const decimal = (r: Row) => (r.numbers.filter((n) => /d\.d/.test(n.pattern)).length >= cellCount ? 0 : 1);
+          const dist = (r: Row) => Math.abs((r.y0 + r.y1) / 2 / k + area.y - centre);
+          return decimal(a) - decimal(b) || dist(a) - dist(b);
+        })
+        .slice(0, 3),
     (b) => ({
       x0: (b.x0 / k(area, lineWidth) + area.x - region.x) / region.width,
       x1: (b.x1 / k(area, lineWidth) + area.x - region.x) / region.width,

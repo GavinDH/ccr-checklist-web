@@ -67,6 +67,7 @@ export function CameraSheet(props: {
   const [geo, setGeo] = useState<ReturnType<typeof geometry> | null>(null);
   const [overlay, setOverlay] = useState<Overlay>({ picked: [], others: [], values: null });
   const [stable, setStable] = useState<string[] | null>(null);
+  const [tooSmall, setTooSmall] = useState(false);
   const [capturing, setCapturing] = useState(false);
   const { mode, cellCount = 3, phase = 'air' } = props;
   const onClose = useRef(props.onClose);
@@ -142,6 +143,8 @@ export function CameraSheet(props: {
               y1: g.guide.y + b.y1 * g.guide.height,
             });
             setOverlay({ picked: reading.picked.map(toStage), others: reading.others.map(toStage), values: reading.values });
+            // Digits under ~30% of the box height are hard to read: ask to come closer.
+            setTooSmall(!reading.values && reading.digitHeight > 0 && reading.digitHeight < g.region.height * 0.3);
             voter.add(reading.values);
             misses = reading.values ? 0 : misses + 1;
             const found = voter.stable();
@@ -197,6 +200,8 @@ export function CameraSheet(props: {
             ? 'Check these against your computer.'
             : overlay.values
               ? 'Hold steady…'
+              : tooSmall
+                ? 'Move closer: the millivolt numbers should fill most of the box.'
               : `Put the millivolts row inside the box (on a Shearwater the bottom line, below the PPO2).`;
 
   return createPortal(
