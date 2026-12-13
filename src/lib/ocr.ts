@@ -8,7 +8,6 @@
  * check against the screen before confirming the step.
  */
 
-import { splitNumbers } from './image';
 import type { CellCount } from './types';
 
 /** Plausible millivolt ranges per calibration phase. */
@@ -148,21 +147,44 @@ export function getWorker() {
   return workerPromise;
 }
 
-export type Layout = 'sparse' | 'block' | 'line';
+type RecognizeData = Awaited<ReturnType<Worker['recognize']>>['data'];
+let queue: Promise<unknown> = Promise.resolve();
+let applied = '';
+
+/**
+ * Runs one recognition on the shared engine. Calls are queued, and each sets
+ * the page layout (`psm`) and allowed characters it needs, so a live camera
+ * scan and a photo being read at the same time can't change each other's
+ * settings halfway.
+ */
+export function runOcr(image: HTMLCanvasElement, psm: string, whitelist = '0123456789.,', blocks = false): Promise<RecognizeData> {
+  const run = async () => {
+    const { worker } = await getWorker();
+    const key = `${psm}|${whitelist}`;
+    if (applied !== key) {
+      await worker.setParameters({ tessedit_char_whitelist: whitelist, tessedit_pageseg_mode: psm as never, user_defined_dpi: '300' });
+      applied = key;
+    }
+    const { data } = await worker.recognize(image, {}, { blocks, text: true });
+    return data;
+  };
+  const result = queue.then(run, run);
+  queue = result.catch(() => undefined);
+  return result;
+}
+
+export type Layout = 'sparse' | 'block';
 
 /**
  * Recognises numbers in a prepared (black on white) image, with their
- * positions. Several layouts can be tried; each catches values the others
- * sometimes miss: `sparse` for scattered numbers in a full photo, `block`
- * for rows, `line` for a single line such as the camera's guide box.
+ * positions. Two layouts are tried; each catches values the other sometimes
+ * misses: `sparse` for scattered numbers, `block` for rows.
  */
 export async function recognizeNumbers(image: HTMLCanvasElement, layouts: Layout[] = ['sparse', 'block']): Promise<OcrWord[]> {
-  const { worker, psm } = await getWorker();
-  const modes = { sparse: psm.SPARSE_TEXT, block: psm.SINGLE_BLOCK, line: psm.SINGLE_LINE };
+  const modes = { sparse: '11', block: '6' };
   const words: OcrWord[] = [];
   for (const layout of layouts) {
-    await worker.setParameters({ tessedit_char_whitelist: '0123456789.,', tessedit_pageseg_mode: modes[layout], user_defined_dpi: '300' });
-    const { data } = await worker.recognize(image, {}, { blocks: true });
+    const data = await runOcr(image, modes[layout], '0123456789.,', true);
     for (const block of data.blocks ?? []) {
       for (const paragraph of block.paragraphs) {
         for (const line of paragraph.lines) {
@@ -172,59 +194,4 @@ export async function recognizeNumbers(image: HTMLCanvasElement, layouts: Layout
     }
   }
   return words;
-}
-
-/**
- * Reads the numbers on one line of black-on-white text, such as the camera's
- * guide box around the millivolts. Each number is found from the pixels and
- * read separately, so close values are not merged. Positions are in `line`.
- */
-export async function readLine(line: HTMLCanvasElement): Promise<OcrWord[]> {
-  const pieces = splitNumbers(line).slice(0, 8);
-  if (!pieces.length) return [];
-  const { worker, psm } = await getWorker();
-  await worker.setParameters({ tessedit_char_whitelist: '0123456789.,', tessedit_pageseg_mode: psm.SINGLE_LINE, user_defined_dpi: '300' });
-  const words: OcrWord[] = [];
-  for (const { group, canvas } of pieces) {
-    const { data } = await worker.recognize(canvas);
-    const text = data.text.replace(/\s+/g, '');
-    if (text) words.push({ ...group, text, confidence: data.confidence });
-  }
-  return words;
-}
-
-/**
- * Steadies live readings: a camera gives a new (sometimes misread) result
- * every frame, so a reading is only offered once the same values were seen
- * in at least `need` of the last `window` frames.
- */
-export class ReadingVoter {
-  private recent: (string | null)[] = [];
-  constructor(
-    private need = 2,
-    private window = 6,
-  ) {}
-
-  add(values: string[] | null) {
-    this.recent.push(values ? values.join(' ') : null);
-    if (this.recent.length > this.window) this.recent.shift();
-  }
-
-  /** The most frequent recent reading, if it was seen often enough. */
-  stable(): string[] | null {
-    const counts = new Map<string, number>();
-    let best: string | null = null;
-    // Later frames win ties: walk from oldest to newest with >=.
-    for (const key of this.recent) {
-      if (!key) continue;
-      const n = (counts.get(key) ?? 0) + 1;
-      counts.set(key, n);
-      if (!best || n >= (counts.get(best) ?? 0)) best = key;
-    }
-    return best && (counts.get(best) ?? 0) >= this.need ? best.split(' ') : null;
-  }
-
-  reset() {
-    this.recent = [];
-  }
 }

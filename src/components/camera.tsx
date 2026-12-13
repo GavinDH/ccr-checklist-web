@@ -1,12 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, ImagePlus, ScanLine, X } from 'lucide-react';
-import { binarize, canvasToJpeg, snapshot } from '../lib/image';
-import { getWorker, pickMillivolts, readLine, ReadingVoter, type Box } from '../lib/ocr';
+import { canvasToJpeg, snapshot } from '../lib/image';
+import { getWorker, type Box } from '../lib/ocr';
+import { CellVoter, scanFrame } from '../lib/scan';
 import type { CellCount } from '../lib/types';
-
-/** Width the guide box is read at; positions from the reader are in this scale. */
-const LINE_WIDTH = 900;
 
 type CameraState = { status: 'starting' } | { status: 'live' } | { status: 'unavailable'; message: string };
 
@@ -115,7 +113,7 @@ export function CameraSheet(props: {
   useEffect(() => {
     if (camera.status !== 'live' || mode !== 'read') return;
     let stopped = false;
-    const voter = new ReadingVoter(2, 6);
+    const voter = new CellVoter(3, 10);
     // A found reading stays until another one is confirmed, or the numbers
     // have been out of view for a while, so the button doesn't flicker.
     let misses = 0;
@@ -134,22 +132,21 @@ export function CameraSheet(props: {
           const g = geometry(s, v);
           setGeo(g);
           try {
-            const words = await readLine(binarize(v, g.region, LINE_WIDTH));
+            const reading = await scanFrame(v, g.region, cellCount, phase);
             if (stopped) break;
-            const reading = pickMillivolts(words, cellCount, phase);
-            const k = g.guide.width / LINE_WIDTH;
+            // Boxes come as fractions of the guide box.
             const toStage = (b: Box): Box => ({
-              x0: g.guide.x + b.x0 * k,
-              y0: g.guide.y + b.y0 * k,
-              x1: g.guide.x + b.x1 * k,
-              y1: g.guide.y + b.y1 * k,
+              x0: g.guide.x + b.x0 * g.guide.width,
+              y0: g.guide.y + b.y0 * g.guide.height,
+              x1: g.guide.x + b.x1 * g.guide.width,
+              y1: g.guide.y + b.y1 * g.guide.height,
             });
-            setOverlay({ picked: reading.boxes.map(toStage), others: reading.others.map(toStage), values: reading.values });
+            setOverlay({ picked: reading.picked.map(toStage), others: reading.others.map(toStage), values: reading.values });
             voter.add(reading.values);
             misses = reading.values ? 0 : misses + 1;
             const found = voter.stable();
             if (found) setStable((old) => (old?.join(' ') === found.join(' ') ? old : found));
-            else if (misses >= 12) {
+            else if (misses >= 15) {
               voter.reset();
               setStable(null);
             }
@@ -157,7 +154,7 @@ export function CameraSheet(props: {
             /* a bad frame; try the next one */
           }
         }
-        await new Promise((r) => setTimeout(r, 60));
+        await new Promise((r) => setTimeout(r, 30));
       }
     })();
     return () => {
@@ -190,7 +187,9 @@ export function CameraSheet(props: {
   const status =
     mode !== 'read'
       ? null
-      : engine === 'loading'
+      : camera.status === 'unavailable'
+        ? 'Choose a photo of your computer instead, or close this and type the values in.'
+        : engine === 'loading'
         ? 'Loading the number reader… (the first time takes a little longer)'
         : engine === 'failed'
           ? 'The number reader could not be loaded. Take a photo or type the values in.'

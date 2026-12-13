@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_CHECKLISTS, normalizeChecklist } from '../lib/checklists';
-import { glyphGroups } from '../lib/image';
-import { pickMillivolts, ReadingVoter, type OcrWord } from '../lib/ocr';
+import { pickMillivolts, type OcrWord } from '../lib/ocr';
+import { CellVoter, findRows, shapes } from '../lib/scan';
 import { parseSession, serializeSession } from '../lib/sessionFile';
 import { addPhoto, completeItem, newSession, photoPairSeconds, removePhoto } from '../lib/sessions';
 import type { PhotoRef } from '../lib/types';
@@ -98,53 +98,66 @@ function inkMap(width: number, height: number, rects: [number, number, number, n
   return ink;
 }
 
-describe('finding the numbers on a line', () => {
-  // Three "numbers" of two digits and a decimal point each, 40 px tall,
-  // 6 px between characters and 30 px between numbers.
-  const number = (x: number): [number, number, number, number][] => [
-    [x, 20, x + 14, 59],
-    [x + 20, 20, x + 34, 59],
-    [x + 40, 54, x + 44, 59], // decimal point
-    [x + 50, 20, x + 64, 59],
-  ];
-  const line = [...number(20), ...number(115), ...number(210)];
+describe('finding the numbers on a row', () => {
+  // "11.8  10.0  12.6"-like row: digits 40 px tall, 6 px apart, a decimal
+  // point on the baseline, 30 px between numbers.
+  const digit = (x: number, y = 20, wide = 14): [number, number, number, number] => [x, y, x + wide, y + 39];
+  const dot = (x: number, y = 20): [number, number, number, number] => [x, y + 33, x + 5, y + 39];
+  const number = (x: number, y = 20): [number, number, number, number][] => [digit(x, y, 6), digit(x + 12, y, 6), dot(x + 24, y), digit(x + 35, y)];
+  const row = [...number(30), ...number(110), ...number(190)];
+  const rowsOf = (rects: [number, number, number, number][], width = 300, height = 100) =>
+    findRows(shapes(inkMap(width, height, rects), width, height).shapes, width, height);
 
-  it('splits at the wide gaps, not between characters', () => {
-    const groups = glyphGroups(inkMap(300, 80, line), 300, 80);
-    expect(groups.map((g) => [g.x0, g.x1])).toEqual([
-      [20, 84],
-      [115, 179],
-      [210, 274],
+  it('finds three numbers with their decimal points', () => {
+    const rows = rowsOf(row);
+    expect(rows).toHaveLength(1);
+    expect(rows[0].numbers.map((n) => n.pattern)).toEqual(['dd.d', 'dd.d', 'dd.d']);
+    expect(rows[0].numbers.map((n) => [n.x0, n.x1])).toEqual([
+      [30, 79],
+      [110, 159],
+      [190, 239],
     ]);
   });
 
-  it('ignores a label just above the numbers and ink touching the sides', () => {
-    const label: [number, number, number, number][] = [
-      [10, 2, 200, 12], // label fragment above, touching the digits' band
-      [292, 0, 299, 79], // bezel at the right edge
-      [0, 30, 6, 50], // cut-off number at the left edge
-    ];
-    const groups = glyphGroups(inkMap(300, 80, [...line, ...label]), 300, 80);
-    expect(groups.map((g) => [g.x0, g.x1])).toEqual([
-      [20, 84],
-      [115, 179],
-      [210, 274],
+  it('ignores a label above the numbers and ink at the edges', () => {
+    const rows = rowsOf([
+      ...row,
+      [30, 4, 200, 12], // label fragment above
+      [292, 0, 299, 99], // bezel at the right edge
+      [0, 30, 8, 69], // cut-off digit at the left edge
     ]);
+    const numbers = rows.filter((r) => r.numbers.length >= 3);
+    expect(numbers).toHaveLength(1);
+    expect(numbers[0].numbers.map((n) => n.pattern)).toEqual(['dd.d', 'dd.d', 'dd.d']);
   });
 
-  it('finds nothing on an empty line', () => {
-    expect(glyphGroups(new Uint8Array(300 * 80), 300, 80)).toEqual([]);
+  it('keeps a tilted row together and tells two rows apart', () => {
+    // Each number a little lower than the one before (a tilted phone), plus a
+    // second row of numbers well above it.
+    const tilted = [...number(30, 50), ...number(110, 54), ...number(190, 58)];
+    const upper = [digit(40, 2, 10), digit(60, 2, 10), digit(140, 2, 10), digit(160, 2, 10)].map(
+      ([x0, y0, x1]) => [x0, y0, x1, y0 + 29] as [number, number, number, number],
+    );
+    const rows = rowsOf([...tilted, ...upper], 300, 110);
+    const main = rows.find((r) => r.numbers.length === 3);
+    expect(main?.numbers.map((n) => n.pattern)).toEqual(['dd.d', 'dd.d', 'dd.d']);
+    expect(rows.length).toBe(2);
+  });
+
+  it('finds nothing on an empty picture', () => {
+    expect(rowsOf([])).toEqual([]);
   });
 });
 
-describe('steadying live readings', () => {
-  it('offers a reading once it was seen twice, and keeps the most frequent', () => {
-    const voter = new ReadingVoter(2, 6);
+describe('steadying live readings per cell', () => {
+  it('offers each cell\'s most frequent value once it is clearly ahead', () => {
+    const voter = new CellVoter(3, 10);
+    voter.add(['11.8', '10.0', '12.6']);
     voter.add(['1.8', '10.0', '12.6']);
-    expect(voter.stable()).toBeNull();
-    voter.add(null);
     voter.add(['11.8', '10.0', '12.6']);
-    voter.add(['11.8', '10.0', '12.6']);
+    expect(voter.stable()).toBeNull(); // C1 seen twice only
+    voter.add(['11.8', '10.0', '12.7']);
+    voter.add(null); // frames without a reading don't count against it
     expect(voter.stable()).toEqual(['11.8', '10.0', '12.6']);
     voter.reset();
     expect(voter.stable()).toBeNull();

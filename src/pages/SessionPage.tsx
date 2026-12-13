@@ -18,8 +18,8 @@ import {
 } from 'lucide-react';
 import { CameraSheet } from '../components/camera';
 import { PhotoThumb, primePhotoUrl } from '../components/photos';
-import { compressImage, prepareForOcr } from '../lib/image';
-import { pickMillivolts, recognizeNumbers } from '../lib/ocr';
+import { compressImage } from '../lib/image';
+import { readPhotoMillivolts } from '../lib/scan';
 import { EmptyState, Loading, PageHeader, ProgressBar, StatusPill } from '../components/ui';
 import {
   cellIds,
@@ -375,10 +375,7 @@ function ItemCard(props: {
     try {
       const [image, reading] = await Promise.all([
         compressImage(file),
-        prepareForOcr(file)
-          .then(recognizeNumbers)
-          .then((words) => pickMillivolts(words, cal.cellCount, phase))
-          .catch(() => null),
+        readPhotoMillivolts(file, cal.cellCount, phase).catch(() => null),
       ]);
       if (reading?.values) fillValues(phase, reading.values);
       setOcr((o) => ({ ...o, [phase]: { status: reading?.values ? 'filled' : 'failed', source: 'photo', numbers: reading?.numbers ?? [], values: reading?.values ?? null } }));

@@ -157,14 +157,27 @@ before every `dev` and `build` (`npm run ocr-assets`), so the app never loads
 them from a CDN. They are downloaded only the first time someone scans (about
 7 MB, then cached by the browser).
 
-Several times a second the app takes the part of the frame inside the guide
-box and turns it black-on-white (the brightest colour channel, so green,
-yellow, red or white digits all work). It finds each number from the gaps
-between them, reads every number on its own, and keeps values in the plausible
-range (air 5–25 mV, oxygen 25–130 mV), C1, C2, C3… from left to right. A
-reading is offered once it was seen in at least two of the last six frames.
-A decimal point the reader missed is put back when only that makes the value
-plausible (`126` in air → `12.6`).
+Several times a second the app takes the guide box plus a margin around it
+(so a drifting or closer hand doesn't lose the row) and turns it
+black-on-white, with the threshold taken from the guide box (the brightest
+colour channel, so green, yellow, red or white digits all work, and a bright
+bezel around the screen doesn't matter). It then splits the picture into
+shapes:
+
+- shapes of digit height whose bottoms line up form a row (a tilted phone is
+  fine); the row nearest the guide box is read first;
+- short shapes such as fragments of the "MILLIVOLTS" label are dropped, and
+  shapes touching the edges (bezel, cut-off digits) are ignored;
+- small filled squares on the baseline are decimal points, so the decimal is
+  placed where the screen shows it;
+- each number is read on its own; when the reader returns fewer digits than
+  there are digit shapes (a "1" is easily lost), the digits are read one by
+  one, and a narrow upright shape is a 1.
+
+A row is only accepted when all values are in the plausible range (air
+5–25 mV, oxygen 25–130 mV) and written the same way (`8 10.0 12.6` is a
+misread). Readings are voted on per cell over the last ten frames: a value is
+offered once it leads in at least three frames and most of them.
 
 The camera needs https (or localhost). *Choose a photo* reads an existing
 picture instead; that is less reliable because the whole picture is searched.
@@ -246,7 +259,8 @@ src/
     cellCalibration.ts      millivolt parsing + linearity math (ported from the native app)
     sessions.ts             session lifecycle: complete item, auto-complete, abandon, linked calibration values
     sessionFile.ts          session ⇄ human-readable Markdown file, file names, Drive metadata
-    ocr.ts                  reads cell millivolts (tesseract.js, runs on the device), live-reading voter
+    ocr.ts                  tesseract.js engine (queued), number picking per phase
+    scan.ts                 live scanning: shapes, rows, decimal points, per-number reading, per-cell voting
     image.ts                photo compression, black/white preparation, splitting a line into numbers
     settings.ts             settings.json parsing with defaults
   pages/                    Landing, Home, Checklists, Checklist editor, Start, Session, Settings
