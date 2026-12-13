@@ -9,6 +9,7 @@ export const SUBFOLDERS: Record<Exclude<FolderKey, 'root'>, string> = {
   checklists: 'Checklists',
   sessions: 'Sessions',
   setups: 'Setups',
+  photos: 'Photos',
 };
 
 export class AuthExpiredError extends Error {
@@ -111,6 +112,7 @@ export class DriveBackend implements FileBackend {
       checklists: await this.findOrCreateFolder(SUBFOLDERS.checklists, root),
       sessions: await this.findOrCreateFolder(SUBFOLDERS.sessions, root),
       setups: await this.findOrCreateFolder(SUBFOLDERS.setups, root),
+      photos: await this.findOrCreateFolder(SUBFOLDERS.photos, root),
     };
   }
 
@@ -184,6 +186,26 @@ export class DriveBackend implements FileBackend {
       headers: { 'Content-Type': contentType },
       body,
     });
+  }
+
+  async createBinaryFile(folder: FolderKey, name: string, data: Blob, mimeType: string): Promise<FileInfo> {
+    const boundary = `ccr-${Math.random().toString(36).slice(2)}`;
+    const metadata = { name, mimeType, parents: [this.folderId(folder)] };
+    const body = new Blob([
+      `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(metadata)}\r\n`,
+      `--${boundary}\r\nContent-Type: ${mimeType}\r\n\r\n`,
+      data,
+      `\r\n--${boundary}--`,
+    ]);
+    return this.json<FileInfo>(`${UPLOAD}/files?uploadType=multipart&fields=${FILE_FIELDS}`, {
+      method: 'POST',
+      headers: { 'Content-Type': `multipart/related; boundary=${boundary}` },
+      body,
+    });
+  }
+
+  async readBlob(id: string): Promise<Blob> {
+    return (await this.request(`${API}/files/${id}?alt=media`)).blob();
   }
 
   async trashFile(id: string): Promise<void> {

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useApp } from '../AppContext';
 import {
   Ban,
+  Camera,
   CircleAlert,
   CircleCheck,
   Clock,
@@ -10,9 +11,13 @@ import {
   Plus,
   StickyNote,
   Target,
+  Timer,
   Trash2,
   TriangleAlert,
 } from 'lucide-react';
+import { PhotoButton, PhotoThumb, primePhotoUrl } from '../components/photos';
+import { compressImage, prepareForOcr } from '../lib/image';
+import { pickMillivolts, recognizeNumbers } from '../lib/ocr';
 import { EmptyState, Loading, PageHeader, ProgressBar, StatusPill } from '../components/ui';
 import {
   cellIds,
@@ -27,13 +32,27 @@ import { validateInput } from '../lib/checklists';
 import { formatDateTime } from '../lib/sessionFile';
 import {
   abandonSession,
+  addPhoto,
   completeItem,
   completionFor,
   currentItem,
+  formatDuration,
   linkedCalibrationValue,
+  photoPairSeconds,
+  photosFor,
+  removePhoto,
   sessionProgress,
 } from '../lib/sessions';
-import type { CellCount, ChecklistItemCompletion, ChecklistItemDefinition, ChecklistSession } from '../lib/types';
+import type {
+  CellCount,
+  ChecklistItemCompletion,
+  ChecklistItemDefinition,
+  ChecklistSession,
+  PhotoPairConfig,
+  PhotoRef,
+} from '../lib/types';
+
+type AddPhoto = (image: Blob, role: PhotoRef['role'], extra?: Pick<PhotoRef, 'phase' | 'readValues'>) => Promise<PhotoRef>;
 import { href, navigate } from '../router';
 
 /**
@@ -48,12 +67,18 @@ export function SessionPage({ id }: { id: string }) {
   const [saving, setSaving] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
   const pending = useRef<ChecklistSession | null>(null);
+  /** Latest session, so photo uploads that finish later never overwrite newer changes. */
+  const latest = useRef<ChecklistSession | null>(null);
 
   useEffect(() => {
     let cancelled = false;
     store
       .loadSession(id)
-      .then((s) => !cancelled && setSession(s))
+      .then((s) => {
+        if (cancelled) return;
+        latest.current = s;
+        setSession(s);
+      })
       .catch((e) => {
         if (cancelled) return;
         setLoadError((e as Error).message);
@@ -68,6 +93,7 @@ export function SessionPage({ id }: { id: string }) {
   const persist = useCallback(
     async (next: ChecklistSession) => {
       setSession(next);
+      latest.current = next;
       pending.current = next;
       setSaving(true);
       try {
@@ -115,12 +141,31 @@ export function SessionPage({ id }: { id: string }) {
   const active = currentItem(session);
 
   const handleComplete = (itemId: string, value: string | null, notes: string | null) => {
-    void persist(completeItem(session, itemId, value, notes));
+    void persist(completeItem(latest.current ?? session, itemId, value, notes));
+  };
+
+  /** Uploads a photo to the Photos folder and links it to the item in the session file. */
+  const handleAddPhoto = async (
+    item: ChecklistItemDefinition,
+    image: Blob,
+    role: PhotoRef['role'],
+    extra?: Pick<PhotoRef, 'phase' | 'readValues'>,
+  ): Promise<PhotoRef> => {
+    const ref = await store.savePhoto(latest.current ?? session, item, image, role, extra);
+    primePhotoUrl(ref.fileId, image);
+    await persist(addPhoto(latest.current ?? session, item.id, ref));
+    return ref;
+  };
+
+  const handleRemovePhoto = async (item: ChecklistItemDefinition, fileId: string) => {
+    if (!confirm('Remove this photo? It is moved to the Drive trash.')) return;
+    await persist(removePhoto(latest.current ?? session, item.id, fileId));
+    store.deletePhoto(fileId).catch(reportError);
   };
 
   const handleAbandon = async () => {
     if (!confirm('Mark this session as abandoned?')) return;
-    await persist(abandonSession(session));
+    await persist(abandonSession(latest.current ?? session));
     navigate({ name: 'home' });
   };
 
@@ -145,6 +190,10 @@ export function SessionPage({ id }: { id: string }) {
       threshold={session.cellDeviationThreshold}
       disabled={saving}
       onComplete={canComplete ? (value, notes) => handleComplete(item.id, value, notes) : undefined}
+      photos={photosFor(session, item.id)}
+      onAddPhoto={canComplete ? (image, role, extra) => handleAddPhoto(item, image, role, extra) : undefined}
+      onRemovePhoto={canComplete ? (fileId) => void handleRemovePhoto(item, fileId) : undefined}
+      onError={reportError}
     />
   );
 
@@ -266,6 +315,10 @@ function ItemCard(props: {
   threshold: number;
   disabled: boolean;
   onComplete?: (value: string | null, notes: string | null) => void;
+  photos: PhotoRef[];
+  onAddPhoto?: AddPhoto;
+  onRemovePhoto?: (fileId: string) => void;
+  onError(e: unknown): void;
 }) {
   const { item, completion, linkedValue, onComplete } = props;
   const completed = Boolean(completion);
@@ -280,6 +333,44 @@ function ItemCard(props: {
   const [inputValue, setInputValue] = useState(hasInput ? (completion?.value ?? '') : '');
   const [notes, setNotes] = useState(completion?.notes ?? '');
   const [showNotes, setShowNotes] = useState(Boolean(completion?.notes));
+  const [ocr, setOcr] = useState<Partial<Record<'air' | 'oxygen', OcrState>>>({});
+  const pair = item.photoPair?.enabled ? item.photoPair : undefined;
+
+  /** Saves the photo and fills in the millivolts it can read from it. */
+  const readPhoto = async (phase: 'air' | 'oxygen', file: File) => {
+    if (!cal || !props.onAddPhoto) return;
+    setOcr((o) => ({ ...o, [phase]: { status: 'reading' } }));
+    try {
+      const [image, reading] = await Promise.all([
+        compressImage(file),
+        prepareForOcr(file)
+          .then(recognizeNumbers)
+          .then((words) => pickMillivolts(words, cal.cellCount, phase))
+          .catch(() => null),
+      ]);
+      if (reading?.values) {
+        const values = reading.values;
+        setCalibration((c) => ({
+          ...c,
+          [phase]: Object.fromEntries(cellIds(cal.cellCount).map((id, i) => [id, values[i]])),
+        }));
+      }
+      setOcr((o) => ({ ...o, [phase]: { status: reading?.values ? 'filled' : 'failed', numbers: reading?.numbers ?? [], values: reading?.values ?? null } }));
+      await props.onAddPhoto(image, 'screen', { phase, readValues: reading?.numbers.slice(0, 12) });
+    } catch (e) {
+      setOcr((o) => ({ ...o, [phase]: { status: 'error' } }));
+      props.onError(e);
+    }
+  };
+
+  const takePairPhoto = async (role: 'before' | 'after', file: File) => {
+    if (!props.onAddPhoto) return;
+    try {
+      await props.onAddPhoto(await compressImage(file), role);
+    } catch (e) {
+      props.onError(e);
+    }
+  };
 
   const linearityReady = lin
     ? hasCompleteCalibrationPhase(linkedValue ?? {}, 'air', lin.cellCount) &&
@@ -325,7 +416,32 @@ function ItemCard(props: {
       )}
 
       {cal && (
-        <CalibrationPanel cellCount={cal.cellCount} phase={cal.phase} value={calibration} readOnly={readOnly} onChange={setCalibration} />
+        <CalibrationPanel
+          cellCount={cal.cellCount}
+          phase={cal.phase}
+          value={calibration}
+          readOnly={readOnly}
+          onChange={setCalibration}
+          photos={props.photos}
+          ocr={ocr}
+          onReadPhoto={!readOnly && props.onAddPhoto ? readPhoto : undefined}
+          onRemovePhoto={!readOnly ? props.onRemovePhoto : undefined}
+        />
+      )}
+      {pair && (
+        <PhotoPairPanel
+          config={pair}
+          photos={props.photos.filter((p) => p.role !== 'screen')}
+          onTake={!readOnly && props.onAddPhoto ? takePairPhoto : undefined}
+          onRemove={!readOnly ? props.onRemovePhoto : undefined}
+        />
+      )}
+      {!cal && !pair && props.photos.length > 0 && (
+        <div className="photo-strip">
+          {props.photos.map((p) => (
+            <PhotoThumb key={p.fileId} photo={p} onRemove={props.onRemovePhoto && !readOnly ? () => props.onRemovePhoto!(p.fileId) : undefined} />
+          ))}
+        </div>
       )}
       {lin && <LinearityPanel cellCount={lin.cellCount} value={linkedValue} threshold={props.threshold} />}
       {hasInput && (
@@ -399,12 +515,22 @@ function ItemCard(props: {
   );
 }
 
+interface OcrState {
+  status: 'reading' | 'filled' | 'failed' | 'error';
+  numbers?: string[];
+  values?: string[] | null;
+}
+
 function CalibrationPanel(props: {
   cellCount: CellCount;
   phase: 'air' | 'oxygen' | 'both';
   value: CellCalibrationValue;
   readOnly: boolean;
   onChange(value: CellCalibrationValue): void;
+  photos: PhotoRef[];
+  ocr: Partial<Record<'air' | 'oxygen', OcrState>>;
+  onReadPhoto?: (phase: 'air' | 'oxygen', file: File) => void;
+  onRemovePhoto?: (fileId: string) => void;
 }) {
   const phases = props.phase === 'both' ? (['air', 'oxygen'] as const) : ([props.phase] as const);
   const set = (phase: 'air' | 'oxygen', cellId: string, text: string) =>
@@ -419,27 +545,194 @@ function CalibrationPanel(props: {
             ? 'High cell millivolts in oxygen'
             : 'Oxygen cell calibration'}
       </strong>
-      <span className="muted small">Record the millivolt values for the later cell linearity confirmation.</span>
-      {phases.map((phase) => (
-        <div key={phase} className="stack-xs">
-          <span className="tiny strong muted">{phase === 'air' ? 'Air calibration (21% O2)' : 'Oxygen calibration (100% O2)'}</span>
-          <div className="cells">
-            {cellIds(props.cellCount).map((cellId) => (
-              <label key={cellId} className="field">
-                <span className="muted small">{cellId.toUpperCase()}</span>
-                <input
-                  inputMode="decimal"
-                  placeholder="mV"
-                  aria-label={`${phase} ${cellId} millivolts`}
-                  value={props.value[phase]?.[cellId] ?? ''}
-                  readOnly={props.readOnly}
-                  onChange={(e) => set(phase, cellId, e.target.value)}
-                />
-              </label>
-            ))}
+      <span className="muted small">
+        Record the millivolt values for the later cell linearity confirmation
+        {props.onReadPhoto ? ', or take a photo of your computer showing them.' : '.'}
+      </span>
+      {phases.map((phase) => {
+        const state = props.ocr[phase];
+        const phasePhotos = props.photos.filter((p) => p.role === 'screen' && (p.phase ?? phase) === phase);
+        return (
+          <div key={phase} className="stack-sm">
+            <div className="hstack spread">
+              <span className="tiny strong muted">{phase === 'air' ? 'Air calibration (21% O2)' : 'Oxygen calibration (100% O2)'}</span>
+              {props.onReadPhoto && (
+                <PhotoButton
+                  className="btn tinted sm"
+                  disabled={state?.status === 'reading'}
+                  label={`Read ${phase} millivolts from a photo`}
+                  onFile={(file) => props.onReadPhoto!(phase, file)}
+                >
+                  {state?.status === 'reading' ? 'Reading…' : 'Read from photo'}
+                </PhotoButton>
+              )}
+            </div>
+            <div className="cells">
+              {cellIds(props.cellCount).map((cellId) => (
+                <label key={cellId} className="field">
+                  <span className="muted small">{cellId.toUpperCase()}</span>
+                  <input
+                    inputMode="decimal"
+                    placeholder="mV"
+                    aria-label={`${phase} ${cellId} millivolts`}
+                    value={props.value[phase]?.[cellId] ?? ''}
+                    readOnly={props.readOnly}
+                    onChange={(e) => set(phase, cellId, e.target.value)}
+                  />
+                </label>
+              ))}
+            </div>
+            {state?.status === 'reading' && (
+              <span className="muted small inline-icon">
+                <span className="spinner" style={{ width: 14, height: 14, borderWidth: 2 }} /> Reading the numbers from the photo… The
+                first time takes a little longer.
+              </span>
+            )}
+            {state?.status === 'filled' && (
+              <div className="callout warning ocr-result" role="status">
+                <TriangleAlert size={16} />
+                <span>
+                  Filled in from the photo: <strong>{state.values?.join(' · ')}</strong>. Check them against your computer before
+                  confirming.
+                </span>
+              </div>
+            )}
+            {state?.status === 'failed' && (
+              <div className="callout neutral ocr-result" role="status">
+                <span>
+                  Couldn&apos;t find {props.cellCount} {phase === 'air' ? 'air' : 'oxygen'} millivolt values in the photo
+                  {state.numbers?.length ? ` (saw ${state.numbers.slice(0, 8).join(', ')})` : ''}. The photo is saved; type the
+                  values in.
+                </span>
+              </div>
+            )}
+            {phasePhotos.length > 0 && (
+              <div className="photo-strip">
+                {phasePhotos.map((p) => (
+                  <PhotoThumb
+                    key={p.fileId}
+                    photo={p}
+                    caption={phase === 'air' ? 'Air mV' : 'O2 mV'}
+                    onRemove={props.onRemovePhoto ? () => props.onRemovePhoto!(p.fileId) : undefined}
+                  />
+                ))}
+              </div>
+            )}
           </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Live "mm:ss" since a moment, refreshed every second. */
+function useElapsed(since: string | null): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!since) return;
+    const t = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(t);
+  }, [since]);
+  return since ? Math.max(0, (now - new Date(since).getTime()) / 1000) : 0;
+}
+
+const clock = (seconds: number) => {
+  const s = Math.max(0, Math.ceil(seconds));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+};
+
+/**
+ * Optional before/after photos for a pressure check: a first photo of the
+ * computer, a countdown, then a second photo to show the loop held.
+ */
+function PhotoPairPanel(props: {
+  config: PhotoPairConfig;
+  photos: PhotoRef[];
+  onTake?: (role: 'before' | 'after', file: File) => Promise<void>;
+  onRemove?: (fileId: string) => void;
+}) {
+  const before = props.photos.find((p) => p.role === 'before') ?? null;
+  const after = [...props.photos].reverse().find((p) => p.role === 'after') ?? null;
+  const [busy, setBusy] = useState<'before' | 'after' | null>(null);
+  const wait = props.config.waitMinutes * 60;
+  const elapsed = useElapsed(before && !after ? before.takenAt : null);
+  const remaining = wait - elapsed;
+  const vibrated = useRef(false);
+
+  useEffect(() => {
+    if (before && !after && remaining <= 0 && !vibrated.current) {
+      vibrated.current = true;
+      navigator.vibrate?.([200, 100, 200]);
+    }
+  }, [before, after, remaining]);
+
+  if (!props.onTake && !before && !after) return null;
+
+  const take = async (role: 'before' | 'after', file: File) => {
+    setBusy(role);
+    try {
+      await props.onTake?.(role, file);
+    } finally {
+      setBusy(null);
+    }
+  };
+  const gap = photoPairSeconds(props.photos);
+
+  return (
+    <div className="panel stack-sm">
+      <div className="hstack spread">
+        <strong className="small inline-icon">
+          <Camera size={16} /> Before / after photos
+        </strong>
+        <span className="tiny muted">optional</span>
+      </div>
+      {!before && props.onTake && (
+        <span className="muted small">
+          Take a photo of your computer at the start of the check, and a second one {props.config.waitMinutes} min later.
+        </span>
+      )}
+      <div className="grid-2" style={{ gridTemplateColumns: '1fr 1fr' }}>
+        <div className={`photo-slot ${before ? 'filled' : ''}`}>
+          <span className="tiny strong muted">1. At the start</span>
+          {before ? (
+            <PhotoThumb photo={before} caption="Before" onRemove={props.onRemove ? () => props.onRemove!(before.fileId) : undefined} />
+          ) : (
+            props.onTake && (
+              <PhotoButton className="btn tinted sm" label="Take the first photo" disabled={busy !== null} onFile={(f) => void take('before', f)}>
+                {busy === 'before' ? 'Saving…' : 'Photo'}
+              </PhotoButton>
+            )
+          )}
         </div>
-      ))}
+        <div className={`photo-slot ${after ? 'filled' : ''}`}>
+          <span className="tiny strong muted">2. After {props.config.waitMinutes} min</span>
+          {after ? (
+            <PhotoThumb photo={after} caption="After" onRemove={props.onRemove ? () => props.onRemove!(after.fileId) : undefined} />
+          ) : before && props.onTake ? (
+            <>
+              <span className={`countdown small ${remaining <= 0 ? 'success-text' : ''}`}>
+                <Timer size={14} style={{ verticalAlign: -2 }} /> {remaining > 0 ? `Wait ${clock(remaining)}` : 'Take it now'}
+              </span>
+              <PhotoButton
+                className={`btn sm ${remaining <= 0 ? 'primary' : 'surface'}`}
+                label="Take the second photo"
+                disabled={busy !== null}
+                onFile={(f) => void take('after', f)}
+              >
+                {busy === 'after' ? 'Saving…' : 'Photo'}
+              </PhotoButton>
+            </>
+          ) : (
+            <span className="subtle tiny">{props.onTake ? 'After the first photo' : 'No photo'}</span>
+          )}
+        </div>
+      </div>
+      {gap !== null && (
+        <span className={`small ${gap < wait ? 'warning-text' : 'muted'}`}>
+          {formatDuration(gap)} between the photos
+          {gap < wait ? ` (less than the ${props.config.waitMinutes} min in the checklist)` : ''}.
+        </span>
+      )}
     </div>
   );
 }

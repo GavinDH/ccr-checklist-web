@@ -28,7 +28,16 @@ export class DemoBackend implements FileBackend {
   }
 
   private save(files: StoredFile[]) {
-    this.storage.setItem(KEY, JSON.stringify(files));
+    try {
+      this.storage.setItem(KEY, JSON.stringify(files));
+    } catch (e) {
+      if (e instanceof Error && /quota/i.test(`${e.name} ${e.message}`)) {
+        throw new Error(
+          'Demo storage in this browser is full (photos take a lot of space). Delete old demo sessions, or sign in with Google Drive.',
+        );
+      }
+      throw e;
+    }
   }
 
   private info({ folder: _f, content: _c, ...info }: StoredFile): FileInfo {
@@ -87,6 +96,23 @@ export class DemoBackend implements FileBackend {
     f.modifiedTime = new Date().toISOString();
     this.save(files);
     return this.info(f);
+  }
+
+  /** Binary files are kept as base64 text in demo mode. */
+  async createBinaryFile(folder: FolderKey, name: string, data: Blob, mimeType: string): Promise<FileInfo> {
+    const bytes = new Uint8Array(await data.arrayBuffer());
+    let binary = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    return this.createFile(folder, name, btoa(binary), mimeType);
+  }
+
+  async readBlob(id: string): Promise<Blob> {
+    const f = this.load().find((x) => x.id === id);
+    if (!f) throw new Error('File not found');
+    const binary = atob(f.content);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    return new Blob([bytes], { type: f.mimeType });
   }
 
   async trashFile(id: string): Promise<void> {

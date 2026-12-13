@@ -1,6 +1,6 @@
 import { cellIds, linearityVerdict, parseCellCalibrationValue, type CellCalibrationValue } from './cellCalibration';
-import { completionFor, linkedCalibrationValue, progressText } from './sessions';
-import type { ChecklistItemDefinition, ChecklistSession, ChecklistSessionStatus, SessionSummary } from './types';
+import { completionFor, formatDuration, linkedCalibrationValue, photoPairSeconds, photosFor, progressText } from './sessions';
+import type { ChecklistItemDefinition, ChecklistSession, ChecklistSessionStatus, PhotoRef, SessionSummary } from './types';
 
 /*
  * A session is stored as ONE Markdown file in the Sessions folder. The top is
@@ -98,7 +98,33 @@ function itemBlock(session: ChecklistSession, item: ChecklistItemDefinition, ind
     out.push(`**${label}:** ${completion.value}${item.input?.unit ? ` ${item.input.unit}` : ''}`, '');
   }
   if (completion?.notes) out.push(`> 📝 ${completion.notes.replace(/\n/g, '\n> ')}`, '');
+  const photos = photosFor(session, item.id);
+  if (photos.length) {
+    out.push('**Photos** (in the Photos folder):', '');
+    for (const p of photos) out.push(`- ${photoLine(p)}`);
+    const gap = photoPairSeconds(photos);
+    if (gap !== null) out.push(`- Time between before and after: ${formatDuration(gap)}`);
+    out.push('');
+  }
   return out;
+}
+
+const ROLE_TEXT: Record<PhotoRef['role'], string> = { screen: 'Computer screen', before: 'Before', after: 'After' };
+
+function photoLine(p: PhotoRef): string {
+  const what = `📷 ${ROLE_TEXT[p.role]}${p.phase ? ` (${p.phase === 'air' ? 'air' : 'oxygen'} mV)` : ''}`;
+  const name = p.webViewLink ? `[${p.fileName}](${p.webViewLink})` : `\`${p.fileName}\``;
+  const read = p.readValues?.length ? `, numbers read by the app: ${p.readValues.join(' · ')}` : '';
+  return `${what}, ${formatDateTime(p.takenAt, true)}: ${name}${read}`;
+}
+
+/** e.g. `2026-12-11 1430 - Kiss Sidewinder Protec - 6 Negative check - before 143512.jpg`. */
+export function photoFileName(session: ChecklistSession, item: ChecklistItemDefinition, role: PhotoRef['role'], takenAt: Date): string {
+  const stamp = formatDateTime(session.startedAt).replace(':', '');
+  const index = session.checklist.items.findIndex((i) => i.id === item.id) + 1;
+  const time = `${pad(takenAt.getHours())}${pad(takenAt.getMinutes())}${pad(takenAt.getSeconds())}`;
+  const what = role === 'screen' ? 'screen' : role;
+  return `${stamp} - ${safeFilePart(session.checklistName)} - ${index} ${safeFilePart(item.title).slice(0, 40)} - ${what} ${time}.jpg`;
 }
 
 export function serializeSession(session: ChecklistSession): string {

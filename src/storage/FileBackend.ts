@@ -1,5 +1,5 @@
 /** The places the app reads from / writes to inside the root folder. */
-export type FolderKey = 'root' | 'checklists' | 'sessions' | 'setups';
+export type FolderKey = 'root' | 'checklists' | 'sessions' | 'setups' | 'photos';
 
 export interface FileInfo {
   id: string;
@@ -35,6 +35,9 @@ export interface FileBackend {
     appProperties?: Record<string, string>,
   ): Promise<FileInfo>;
   updateFile(id: string, update: FileUpdate, mimeType: string): Promise<FileInfo>;
+  /** Uploads binary content such as a photo. */
+  createBinaryFile(folder: FolderKey, name: string, data: Blob, mimeType: string): Promise<FileInfo>;
+  readBlob(id: string): Promise<Blob>;
   trashFile(id: string): Promise<void>;
   /** Link that opens a folder in the Drive web UI (null in demo mode). */
   folderUrl(folder: FolderKey): string | null;

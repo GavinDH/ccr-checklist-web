@@ -41,6 +41,15 @@ export type CellLinearityCheckConfig = {
   groupId: string;
 };
 
+/**
+ * Optional before/after photos, e.g. of the computer during a negative or
+ * positive pressure check: a first photo, then a second one after `waitMinutes`.
+ */
+export type PhotoPairConfig = {
+  enabled: boolean;
+  waitMinutes: number;
+};
+
 export type ChecklistItemDefinition = {
   id: string;
   title: string;
@@ -50,6 +59,7 @@ export type ChecklistItemDefinition = {
   input?: ChecklistItemInput;
   cellCalibration?: CellCalibrationConfig;
   linearityCheck?: CellLinearityCheckConfig;
+  photoPair?: PhotoPairConfig;
   notesEnabled?: boolean;
 };
 
@@ -74,6 +84,20 @@ export type ChecklistItemCompletion = {
   notes: string | null;
 };
 
+/** A photo stored in the Photos folder in Drive, linked to one checklist item. */
+export type PhotoRef = {
+  fileId: string;
+  fileName: string;
+  takenAt: string;
+  /** screen = photo of the computer for reading millivolts; before/after = photo pair. */
+  role: 'screen' | 'before' | 'after';
+  /** For millivolt photos: which calibration phase it was used for. */
+  phase?: 'air' | 'oxygen';
+  /** Numbers the app read from the photo (for reference only; the confirmed values are in the completion). */
+  readValues?: string[];
+  webViewLink?: string;
+};
+
 /** One execution of a checklist. Stored as one Markdown file in the Sessions folder. */
 export type ChecklistSession = {
   /** Data format version. */
@@ -94,6 +118,8 @@ export type ChecklistSession = {
   /** Cell deviation threshold (%) used for the linearity check in this session. */
   cellDeviationThreshold: number;
   completions: ChecklistItemCompletion[];
+  /** Optional photos per checklist item id. */
+  photos?: Record<string, PhotoRef[]>;
 };
 
 /** Lightweight info for history lists, read from Drive file metadata only. */

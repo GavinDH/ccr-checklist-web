@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { DEFAULT_CHECKLISTS } from '../lib/checklists';
 import { newSession } from '../lib/sessions';
 import { ChecklistStore } from '../storage/ChecklistStore';
 import { AuthExpiredError, DriveBackend } from '../storage/DriveBackend';
@@ -14,6 +15,8 @@ interface FakeFile {
   parents: string[];
   trashed: boolean;
   content: string;
+  /** Binary uploads keep their bytes as a latin1 string. */
+  binary?: boolean;
   appProperties: Record<string, string>;
   modifiedTime: string;
   createdTime: number;
@@ -61,7 +64,8 @@ function fakeDrive() {
     requests.push(`${method} ${url.pathname}`);
     const headers = init.headers as Record<string, string>;
     if (headers.Authorization !== 'Bearer good-token') return json({ error: { message: 'bad token' } }, 401);
-    const body = String(init.body ?? '');
+    const isBlob = init.body instanceof Blob;
+    const body = isBlob ? String.fromCharCode(...new Uint8Array(await (init.body as Blob).arrayBuffer())) : String(init.body ?? '');
     const path = url.pathname.replace(/^\/(upload\/)?drive\/v3/, '');
 
     if (path === '/about') return json({ user: { displayName: 'Test User' } });
@@ -82,6 +86,7 @@ function fakeDrive() {
         parents: meta.parents ?? ['root'],
         trashed: false,
         content,
+        binary: isBlob,
         appProperties: meta.appProperties ?? {},
         modifiedTime: new Date().toISOString(),
         createdTime: seq,
@@ -93,7 +98,8 @@ function fakeDrive() {
     const f = m && files.get(m[1]);
     if (!f) return json({ error: { message: 'File not found' } }, 404);
     if (m![2]) return new Response(`# Exported doc\n- from google docs\n`);
-    if (method === 'GET' && url.searchParams.get('alt') === 'media') return new Response(f.content);
+    if (method === 'GET' && url.searchParams.get('alt') === 'media')
+      return new Response(f.binary ? Uint8Array.from(f.content, (c) => c.charCodeAt(0)) : f.content);
     if (method === 'PATCH') {
       const { meta, content } =
         url.searchParams.get('uploadType') === 'multipart'
@@ -127,6 +133,7 @@ describe('DriveBackend (against a fake Drive API)', () => {
     expect(names).toEqual([
       'Checklists',
       "Gavin's Checklists",
+      'Photos',
       'README.md',
       'Sessions',
       'Setups',
@@ -171,5 +178,24 @@ describe('DriveBackend (against a fake Drive API)', () => {
   it('turns 401 responses into AuthExpiredError', async () => {
     const store = new ChecklistStore(new DriveBackend(() => 'expired', 'CCR Checklists'));
     await expect(store.init()).rejects.toBeInstanceOf(AuthExpiredError);
+  });
+
+  it('uploads photos as binary files to the Photos folder', async () => {
+    const store = new ChecklistStore(new DriveBackend(() => 'good-token', 'CCR Checklists'));
+    await store.init();
+    const session = await store.saveSession(
+      newSession({ checklist: DEFAULT_CHECKLISTS[0], mode: 'guided', diver: 'Test User', cellDeviationThreshold: 5 }),
+    );
+    const bytes = new Uint8Array([0xff, 0xd8, 0x00, 0x0d, 0x0a, 0x2d, 0x2d, 0x80, 0xfe, 0xff, 0xd9]);
+    const item = DEFAULT_CHECKLISTS[0].items[0];
+    const ref = await store.savePhoto(session, item, new Blob([bytes], { type: 'image/jpeg' }), 'screen', { phase: 'air' });
+
+    const stored = drive.files.get(ref.fileId)!;
+    const photosFolder = [...drive.files.values()].find((f) => f.name === 'Photos')!;
+    expect(stored.parents).toEqual([photosFolder.id]);
+    expect(stored.mimeType).toBe('image/jpeg');
+    expect(ref).toMatchObject({ role: 'screen', phase: 'air', webViewLink: `https://drive.google.com/file/d/${ref.fileId}/view` });
+    const back = new Uint8Array(await (await store.photoBlob(ref.fileId)).arrayBuffer());
+    expect([...back]).toEqual([...bytes]);
   });
 });

@@ -1,5 +1,5 @@
 import { checklistFileName, DEFAULT_CHECKLISTS, parseChecklistJson, serializeChecklist } from '../lib/checklists';
-import { parseSession, serializeSession, sessionFileName, sessionMetadata, summaryFromMetadata } from '../lib/sessionFile';
+import { parseSession, photoFileName, serializeSession, sessionFileName, sessionMetadata, summaryFromMetadata } from '../lib/sessionFile';
 import { parseSettings, serializeSettings } from '../lib/settings';
 import {
   parseSetup,
@@ -10,7 +10,15 @@ import {
   type DiveSetup,
   type SetupSummary,
 } from '../lib/setups';
-import type { AppSettings, ChecklistDefinition, ChecklistFile, ChecklistSession, SessionSummary } from '../lib/types';
+import type {
+  AppSettings,
+  ChecklistDefinition,
+  ChecklistFile,
+  ChecklistItemDefinition,
+  ChecklistSession,
+  PhotoRef,
+  SessionSummary,
+} from '../lib/types';
 import type { FileBackend } from './FileBackend';
 import { README_CONTENT, README_NAME, SETTINGS_NAME } from './starterContent';
 
@@ -149,15 +157,53 @@ export class ChecklistStore {
     return { ...session, id: created.id };
   }
 
+  /** Moves the session file and its photos to the trash. */
   async deleteSession(id: string): Promise<void> {
+    try {
+      const session = await this.loadSession(id);
+      for (const photo of Object.values(session.photos ?? {}).flat()) {
+        await this.backend.trashFile(photo.fileId).catch(() => undefined);
+      }
+    } catch {
+      /* unreadable session: still delete the file itself */
+    }
     await this.backend.trashFile(id);
   }
 
-  /** "Remove all previous checklists" — moves every session file to the trash. */
+  /** "Remove all previous checklists" — moves every session file and photo to the trash. */
   async deleteAllSessions(): Promise<number> {
     const files = await this.backend.listFiles('sessions');
     for (const f of files) await this.backend.trashFile(f.id);
+    for (const f of await this.backend.listFiles('photos')) await this.backend.trashFile(f.id);
     return files.length;
+  }
+
+  // ----- photos -------------------------------------------------------------
+
+  /** Uploads a photo for one checklist item to the Photos folder. */
+  async savePhoto(
+    session: ChecklistSession,
+    item: ChecklistItemDefinition,
+    image: Blob,
+    role: PhotoRef['role'],
+    extra: Pick<PhotoRef, 'phase' | 'readValues'> = {},
+    takenAt = new Date(),
+  ): Promise<PhotoRef> {
+    const fileName = photoFileName(session, item, role, takenAt);
+    const file = await this.backend.createBinaryFile('photos', fileName, image, image.type || 'image/jpeg');
+    const ref: PhotoRef = { fileId: file.id, fileName: file.name, takenAt: takenAt.toISOString(), role };
+    if (extra.phase) ref.phase = extra.phase;
+    if (extra.readValues?.length) ref.readValues = extra.readValues;
+    if (file.webViewLink) ref.webViewLink = file.webViewLink;
+    return ref;
+  }
+
+  photoBlob(fileId: string): Promise<Blob> {
+    return this.backend.readBlob(fileId);
+  }
+
+  async deletePhoto(fileId: string): Promise<void> {
+    await this.backend.trashFile(fileId);
   }
 
   // ----- setups (weighting & trim) ------------------------------------------

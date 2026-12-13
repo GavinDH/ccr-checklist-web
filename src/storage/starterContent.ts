@@ -15,13 +15,15 @@ your checklist history directly in Google Drive — even without the app.
 | \`Checklists/\` | Checklist definitions — one \`.json\` file per rebreather checklist. |
 | \`Setups/\` | One file per gear configuration: where your lead goes, how much, and a history of every lead change and logged dive. |
 | \`Sessions/\` | One file per checklist you started. The file name shows date, time, checklist and status (ONGOING / COMPLETED / ABANDONED). |
+| \`Photos/\` | Optional photos of your dive computer taken during a checklist (millivolts, before / after photos of the negative and positive check). The file name shows the session, the step and the time it was taken. |
 
 ## Reading a session
 
 Each file in \`Sessions/\` starts with a summary table (status, rebreather,
 mode, diver, start and completion time, progress) followed by every check with
 the exact time it was confirmed, recorded cell millivolts, the calculated
-linearity worksheet and any notes.
+linearity worksheet, any notes and the names of the photos taken for that
+step.
 
 The JSON block at the bottom of a session file is used by the app to reopen
 the session. You can ignore it when reading, but please don't edit it.
@@ -94,6 +96,9 @@ Example:
 * \`linearityCheck\`: compares the air and oxygen millivolts of the same \`groupId\`
   (expected oxygen mV = air mV ÷ 0.21) and warns when a cell deviates more than
   the threshold in settings (default 5%).
+* \`photoPair\`: optional \`{ "enabled": true, "waitMinutes": 2 }\` to offer a
+  before photo and a second photo a few minutes later (for example for a
+  negative or positive check).
 * \`input\`: optional value to record (\`number\`, \`text\` or \`choice\` with \`options\`).
 
 ## Safety

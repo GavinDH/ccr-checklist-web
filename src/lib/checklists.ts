@@ -65,6 +65,14 @@ export function normalizeChecklist(raw: unknown, fallbackId: string): ChecklistD
         groupId: asString(lin.groupId) || 'cells',
       };
     }
+    const pair = item.photoPair as Record<string, unknown> | undefined;
+    if (pair && typeof pair === 'object' && pair.enabled !== false) {
+      const minutes = Number(pair.waitMinutes);
+      result.photoPair = {
+        enabled: true,
+        waitMinutes: Number.isFinite(minutes) && minutes > 0 ? Math.min(60, minutes) : 2,
+      };
+    }
     const input = item.input as Record<string, unknown> | undefined;
     if (input && typeof input === 'object' && ['number', 'text', 'choice'].includes(asString(input.type))) {
       const normalizedInput: ChecklistItemInput = { type: input.type as ChecklistItemInput['type'] };
@@ -225,6 +233,7 @@ export const DEFAULT_CHECKLISTS: ChecklistDefinition[] = [
         title: 'Perform negative check on air',
         detail: 'Negative pressure check should hold .18/.19.',
         criticality: 'critical',
+        photoPair: { enabled: true, waitMinutes: 2 },
         notesEnabled: true,
       },
       {
@@ -252,6 +261,7 @@ export const DEFAULT_CHECKLISTS: ChecklistDefinition[] = [
         title: 'Perform positive check',
         detail: 'Check that cells maintain above 1.00',
         criticality: 'critical',
+        photoPair: { enabled: true, waitMinutes: 2 },
         notesEnabled: true,
       },
       {

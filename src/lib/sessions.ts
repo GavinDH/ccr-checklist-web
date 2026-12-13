@@ -5,6 +5,7 @@ import type {
   ChecklistItemDefinition,
   ChecklistMode,
   ChecklistSession,
+  PhotoRef,
 } from './types';
 
 export function newSession(params: {
@@ -95,4 +96,40 @@ export function linkedCalibrationValue(session: ChecklistSession, item: Checklis
     const parsed = parseCellCalibrationValue(completionFor(session, linkedItem.id)?.value ?? null);
     return parsed ? { ...(merged ?? {}), ...parsed } : merged;
   }, null);
+}
+
+// ----- photos -----------------------------------------------------------------
+
+export function photosFor(session: ChecklistSession, itemId: string): PhotoRef[] {
+  return session.photos?.[itemId] ?? [];
+}
+
+export function addPhoto(session: ChecklistSession, itemId: string, photo: PhotoRef): ChecklistSession {
+  if (session.status !== 'ongoing') throw new Error('Photos can only be added while the session is ongoing.');
+  return {
+    ...session,
+    updatedAt: new Date().toISOString(),
+    photos: { ...session.photos, [itemId]: [...photosFor(session, itemId), photo] },
+  };
+}
+
+export function removePhoto(session: ChecklistSession, itemId: string, fileId: string): ChecklistSession {
+  const remaining = photosFor(session, itemId).filter((p) => p.fileId !== fileId);
+  const photos = { ...session.photos, [itemId]: remaining };
+  if (remaining.length === 0) delete photos[itemId];
+  return { ...session, updatedAt: new Date().toISOString(), photos };
+}
+
+/** Seconds between the first "before" and the last "after" photo of a photo pair. */
+export function photoPairSeconds(photos: PhotoRef[]): number | null {
+  const before = photos.find((p) => p.role === 'before');
+  const after = [...photos].reverse().find((p) => p.role === 'after');
+  if (!before || !after) return null;
+  return Math.round((new Date(after.takenAt).getTime() - new Date(before.takenAt).getTime()) / 1000);
+}
+
+export function formatDuration(seconds: number): string {
+  const s = Math.max(0, Math.round(seconds));
+  const m = Math.floor(s / 60);
+  return m ? `${m} min ${String(s % 60).padStart(2, '0')} s` : `${s} s`;
 }

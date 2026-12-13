@@ -1905,3 +1905,122 @@ textarea::placeholder {
   gap: 10px;
   align-items: flex-start;
 }
+
+/* ---------------------------------------------------------------- photos */
+
+.photo-strip {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: flex-start;
+}
+
+.photo-thumb {
+  position: relative;
+  margin: 0;
+  display: grid;
+  gap: 4px;
+  width: 84px;
+}
+
+.photo-frame {
+  width: 84px;
+  height: 84px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--surface-3);
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  cursor: zoom-in;
+}
+
+.photo-frame img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.photo-thumb figcaption {
+  display: grid;
+  font-size: 0.72rem;
+  line-height: 1.25;
+  color: var(--muted);
+}
+
+.photo-thumb figcaption strong {
+  color: var(--text);
+}
+
+.photo-remove {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 2px solid var(--surface);
+  background: var(--danger);
+  color: #fff;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.photo-viewer {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  background: rgba(0, 0, 0, 0.92);
+  display: grid;
+  grid-template-rows: 1fr auto;
+  animation: fade 0.15s ease-out;
+}
+
+.photo-viewer img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  min-height: 0;
+}
+
+.photo-viewer-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px calc(12px + var(--safe-bottom));
+  color: #fff;
+  font-size: 0.875rem;
+}
+
+.photo-viewer-bar .icon-btn {
+  background: rgba(255, 255, 255, 0.15);
+  color: #fff;
+}
+
+.photo-slot {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  border: 1px dashed var(--border);
+}
+
+.photo-slot.filled {
+  border-style: solid;
+  border-color: var(--hairline);
+}
+
+.countdown {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+
+.ocr-result {
+  font-size: 0.85rem;
+}

@@ -448,6 +448,31 @@ function ItemEditor(props: {
 
       <div className="hstack spread nowrap">
         <div>
+          <strong className="small">Before / after photos</strong>
+          <div className="muted small">Optional photo at the start and again after a wait, e.g. for a negative or positive check.</div>
+        </div>
+        <Toggle
+          label="Before / after photos"
+          checked={Boolean(item.photoPair?.enabled)}
+          onChange={(on) => onChange({ photoPair: on ? { enabled: true, waitMinutes: item.photoPair?.waitMinutes ?? 2 } : undefined })}
+        />
+      </div>
+      {item.photoPair?.enabled && (
+        <label className="field">
+          <span>Minutes between the photos</span>
+          <input
+            inputMode="decimal"
+            value={String(item.photoPair.waitMinutes)}
+            onChange={(e) => {
+              const n = Number(e.target.value.replace(',', '.'));
+              if (Number.isFinite(n) && n > 0 && n <= 60) onChange({ photoPair: { enabled: true, waitMinutes: n } });
+            }}
+          />
+        </label>
+      )}
+
+      <div className="hstack spread nowrap">
+        <div>
           <strong className="small">Notes field</strong>
           <div className="muted small">Allow notes for this item.</div>
         </div>
