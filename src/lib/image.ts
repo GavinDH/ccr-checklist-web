@@ -24,6 +24,45 @@ function canvasFor(width: number, height: number) {
   return { canvas, ctx };
 }
 
+const pool = new Map<string, { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D }>();
+
+/**
+ * A canvas kept for reuse under `key`. Live scanning draws many images a
+ * second; Safari on iPhone caps the total memory of all canvases and frees
+ * old ones late, so new canvases per frame soon stop working there.
+ */
+export function pooledCanvas(key: string, width: number, height: number) {
+  let entry = pool.get(key);
+  if (!entry) {
+    entry = canvasFor(1, 1);
+    pool.set(key, entry);
+  }
+  const { canvas, ctx } = entry;
+  if (canvas.width !== width || canvas.height !== height) {
+    canvas.width = width;
+    canvas.height = height;
+  } else {
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, width, height);
+  }
+  return entry;
+}
+
+/**
+ * Encodes a canvas as PNG. Fails (instead of never finishing) when the
+ * browser can't, e.g. when Safari is out of canvas memory.
+ */
+export function canvasToPng(canvas: HTMLCanvasElement, timeoutMs = 3000): Promise<Blob> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('The browser did not encode the image in time.')), timeoutMs);
+    canvas.toBlob((b) => {
+      clearTimeout(timer);
+      if (b) resolve(b);
+      else reject(new Error(`The browser could not encode a ${canvas.width}×${canvas.height} image (out of canvas memory?).`));
+    }, 'image/png');
+  });
+}
+
 function toBlob(canvas: HTMLCanvasElement, type: string, quality?: number): Promise<Blob> {
   return new Promise((resolve, reject) =>
     canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('Could not encode the image.'))), type, quality),
@@ -79,9 +118,12 @@ export function binarize(
   width: number,
   /** Part of `region` (source pixels) that decides the threshold, e.g. the screen inside the guide box. */
   focus?: { x: number; y: number; width: number; height: number },
+  /** Reuse the canvas kept under this key (see `pooledCanvas`). */
+  poolKey?: string,
 ): HTMLCanvasElement {
   const scale = width / region.width;
-  const { canvas, ctx } = canvasFor(width, Math.max(1, Math.round(region.height * scale)));
+  const height = Math.max(1, Math.round(region.height * scale));
+  const { canvas, ctx } = poolKey ? pooledCanvas(poolKey, width, height) : canvasFor(width, height);
   ctx.drawImage(source, region.x, region.y, region.width, region.height, 0, 0, canvas.width, canvas.height);
   const data = ctx.getImageData(0, 0, canvas.width, canvas.height);
   const px = data.data;

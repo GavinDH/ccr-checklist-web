@@ -68,6 +68,7 @@ export function CameraSheet(props: {
   const [overlay, setOverlay] = useState<Overlay>({ picked: [], others: [], values: null });
   const [stable, setStable] = useState<string[] | null>(null);
   const [tooSmall, setTooSmall] = useState(false);
+  const [frameError, setFrameError] = useState<string | null>(null);
   const [capturing, setCapturing] = useState(false);
   const { mode, cellCount = 3, phase = 'air' } = props;
   const onClose = useRef(props.onClose);
@@ -118,6 +119,7 @@ export function CameraSheet(props: {
     // A found reading stays until another one is confirmed, or the numbers
     // have been out of view for a while, so the button doesn't flicker.
     let misses = 0;
+    let failures = 0;
     (async () => {
       try {
         await getWorker();
@@ -135,6 +137,8 @@ export function CameraSheet(props: {
           try {
             const reading = await scanFrame(v, g.region, cellCount, phase);
             if (stopped) break;
+            failures = 0;
+            setFrameError(null);
             // Boxes come as fractions of the guide box.
             const toStage = (b: Box): Box => ({
               x0: g.guide.x + b.x0 * g.guide.width,
@@ -153,8 +157,10 @@ export function CameraSheet(props: {
               voter.reset();
               setStable(null);
             }
-          } catch {
-            /* a bad frame; try the next one */
+          } catch (e) {
+            // One bad frame is fine; say so when reading keeps failing.
+            failures += 1;
+            if (failures >= 3 && !stopped) setFrameError(e instanceof Error ? e.message : String(e));
           }
         }
         await new Promise((r) => setTimeout(r, 30));
@@ -198,6 +204,8 @@ export function CameraSheet(props: {
           ? 'The number reader could not be loaded. Take a photo or type the values in.'
           : stable
             ? 'Check these against your computer.'
+            : frameError
+              ? `The reader hit a problem: ${frameError} Take a photo or type the values in.`
             : overlay.values
               ? 'Hold steady…'
               : tooSmall

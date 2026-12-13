@@ -10,7 +10,7 @@
  * point is placed where the shapes say it is.
  */
 
-import { binarize, loadImage, prepareForOcr } from './image';
+import { binarize, loadImage, pooledCanvas, prepareForOcr } from './image';
 import { pickMillivolts, recognizeNumbers, runOcr, type Box, type OcrWord } from './ocr';
 import type { CellCount } from './types';
 
@@ -181,10 +181,7 @@ function render(labels: Int32Array, width: number, box: Box, parts: Shape[], cli
   const keep = new Set(parts.map((p) => p.label));
   const bw = box.x1 - box.x0 + 1;
   const bh = box.y1 - box.y0 + 1;
-  const src = document.createElement('canvas');
-  src.width = bw;
-  src.height = bh;
-  const sctx = src.getContext('2d')!;
+  const { canvas: src, ctx: sctx } = pooledCanvas('scan-number-src', bw, bh);
   const img = sctx.createImageData(bw, bh);
   for (let y = 0; y < bh; y++) {
     for (let x = 0; x < bw; x++) {
@@ -198,10 +195,7 @@ function render(labels: Int32Array, width: number, box: Box, parts: Shape[], cli
   sctx.putImageData(img, 0, 0);
   const scale = Math.min(3, digitHeight / bh);
   const pad = Math.round(digitHeight * 0.45);
-  const out = document.createElement('canvas');
-  out.width = Math.round(bw * scale) + pad * 2;
-  out.height = Math.round(bh * scale) + pad * 2;
-  const ctx = out.getContext('2d')!;
+  const { canvas: out, ctx } = pooledCanvas('scan-number', Math.round(bw * scale) + pad * 2, Math.round(bh * scale) + pad * 2);
   ctx.fillStyle = '#fff';
   ctx.fillRect(0, 0, out.width, out.height);
   ctx.drawImage(src, pad, pad, Math.round(bw * scale), Math.round(bh * scale));
@@ -334,7 +328,7 @@ async function scanArea(
   cellCount: CellCount,
   phase: 'air' | 'oxygen',
 ): Promise<ScanResult> {
-  const line = binarize(source, area, lineWidth, focus);
+  const line = binarize(source, area, lineWidth, focus, 'scan-line');
   const k = lineWidth / area.width;
   const ctx = line.getContext('2d', { willReadFrequently: true })!;
   const { data } = ctx.getImageData(0, 0, line.width, line.height);

@@ -8,6 +8,7 @@
  * check against the screen before confirming the step.
  */
 
+import { canvasToPng } from './image';
 import type { CellCount } from './types';
 
 /**
@@ -163,6 +164,14 @@ export function getWorker() {
   return workerPromise;
 }
 
+/** Throws away a stuck engine; the next read starts a new one. */
+function resetWorker() {
+  const old = workerPromise;
+  workerPromise = null;
+  applied = '';
+  old?.then(({ worker }) => worker.terminate()).catch(() => undefined);
+}
+
 type RecognizeData = Awaited<ReturnType<Worker['recognize']>>['data'];
 let queue: Promise<unknown> = Promise.resolve();
 let applied = '';
@@ -173,7 +182,15 @@ let applied = '';
  * scan and a photo being read at the same time can't change each other's
  * settings halfway.
  */
-export function runOcr(image: HTMLCanvasElement, psm: string, whitelist = '0123456789.,', blocks = false): Promise<RecognizeData> {
+export async function runOcr(
+  image: HTMLCanvasElement | Blob,
+  psm: string,
+  whitelist = '0123456789.,',
+  blocks = false,
+): Promise<RecognizeData> {
+  // Encode now: the canvas may be reused as soon as this returns, and a
+  // failed encode must be an error rather than a read that never finishes.
+  const blob = image instanceof Blob ? image : await canvasToPng(image);
   const run = async () => {
     const { worker } = await getWorker();
     const key = `${psm}|${whitelist}`;
@@ -181,13 +198,33 @@ export function runOcr(image: HTMLCanvasElement, psm: string, whitelist = '01234
       await worker.setParameters({ tessedit_char_whitelist: whitelist, tessedit_pageseg_mode: psm as never, user_defined_dpi: '300' });
       applied = key;
     }
-    const { data } = await worker.recognize(image, {}, { blocks, text: true });
+    const { data } = await worker.recognize(blob, {}, { blocks, text: true });
     return data;
   };
-  const result = queue.then(run, run);
+  const withTimeout = () =>
+    new Promise<RecognizeData>((resolve, reject) => {
+      const timer = setTimeout(() => {
+        resetWorker();
+        reject(new Error('The number reader stopped responding; it has been restarted.'));
+      }, OCR_TIMEOUT_MS);
+      run().then(
+        (d) => {
+          clearTimeout(timer);
+          resolve(d);
+        },
+        (e) => {
+          clearTimeout(timer);
+          reject(e);
+        },
+      );
+    });
+  const result = queue.then(withTimeout, withTimeout);
   queue = result.catch(() => undefined);
   return result;
 }
+
+/** A single read takes well under a second; a slow phone gets plenty of margin. */
+const OCR_TIMEOUT_MS = 8000;
 
 export type Layout = 'sparse' | 'block';
 
