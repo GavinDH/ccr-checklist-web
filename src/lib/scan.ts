@@ -317,6 +317,42 @@ function consistent(values: string[]): boolean {
 
 type Area = { x: number; y: number; width: number; height: number };
 
+/**
+ * The width of a digit other than "1" in this font, from the widths of a
+ * row's digit shapes. Millivolts like "11.1 10.0 10.3" are mostly 1s, so a
+ * plain median would be the width of a 1 and the 1s would no longer stand
+ * out as narrow. Widths fall into narrow (1s) and wide groups: the median of
+ * the wide group.
+ */
+export function typicalDigitWidth(widths: number[], rowHeight: number): number {
+  // Ignore slivers, and touching pairs (about twice a digit's width).
+  const real = widths.filter((x) => x >= rowHeight * 0.12);
+  if (!real.length) return rowHeight * 0.5;
+  const narrowest = Math.min(...real);
+  const sorted = real.filter((x) => x <= narrowest * 2.2).sort((a, b) => a - b);
+  // Two groups (1s and the rest): the split that separates them best.
+  let split = -1;
+  let bestScore = 0;
+  const mean = (a: number[]) => a.reduce((t, x) => t + x, 0) / a.length;
+  for (let i = 1; i < sorted.length; i++) {
+    const lo = sorted.slice(0, i);
+    const hi = sorted.slice(i);
+    const ml = mean(lo);
+    const mh = mean(hi);
+    if (mh < ml * 1.2) continue; // not clearly two widths
+    const score = lo.length * hi.length * (mh - ml) ** 2;
+    if (score > bestScore) {
+      bestScore = score;
+      split = i;
+    }
+  }
+  const group = split < 0 ? sorted : sorted.slice(split);
+  const median = group[Math.floor(group.length / 2)];
+  // One width only, and very slim for the height: all 1s ("11.1 11.1").
+  if (split < 0 && median < rowHeight * 0.3) return median / 0.6;
+  return median;
+}
+
 /** Reads rows of numbers in `area` (source pixels), trying rows in the given order. */
 async function scanArea(
   source: CanvasImageSource,
@@ -358,14 +394,11 @@ async function scanArea(
 
   const seen: Box[] = [];
   for (const row of rows) {
-    // Typical digit width in this font: the median width of the row's digits
-    // (touching "11"s or dust make the widest ones unreliable).
     const widths = row.numbers
       .flatMap((n) => n.parts.filter((_, i) => n.pattern[i] === 'd'))
       .filter((s) => h(s) <= row.height * 1.25)
-      .map(w)
-      .sort((a, b) => a - b);
-    const digitWidth = widths[Math.floor(widths.length / 2)] || row.height * 0.5;
+      .map(w);
+    const digitWidth = typicalDigitWidth(widths, row.height);
     const words: OcrWord[] = [];
     for (const n of row.numbers.slice(0, 6)) {
       const r = await readNumber(labels, line.width, row, n, digitWidth);
@@ -415,7 +448,11 @@ export async function scanFrame(
   // The guide box is read 900 px wide; the margin around it at the same scale.
   const lineWidth = Math.round((900 * area.width) / region.width);
   const centre = region.y + region.height / 2;
-  const v = VARIANTS[variant % VARIANTS.length];
+  // The way that read last; after two frames in a row without a reading, one
+  // frame with another way (in turn), then back.
+  const used = misses >= 2 && current === best && VARIANTS.length > 1 ? (explore = nextOther(explore)) : best;
+  current = used;
+  const v = VARIANTS[used];
   const result = await scanArea(
     source,
     area,
@@ -442,8 +479,11 @@ export async function scanFrame(
     phase,
     { ...v, adaptive: v.adaptive && region.height * v.adaptive },
   );
-  // Keep what works; after a frame without a reading, try the next way.
-  if (!result.values) variant++;
+  if (result.values) {
+    best = used;
+    misses = 0;
+  } else if (used === best) misses++;
+  else misses = 0;
   return result;
 }
 
@@ -452,19 +492,29 @@ export type ScanVariant = Pick<BinarizeOptions, 'adaptive' | 'inkColour' | 'gamm
 
 /**
  * Screens and cameras differ, so frames are read in one of these ways; the
- * scanner stays with the one that reads and moves on when it doesn't:
- * - a local threshold, compared with the surroundings at two scales (glare
- *   or a bright bezel in the box; small and large digits);
+ * scanner stays with the one that read last, and after no reading twice in
+ * a row tries one other (in turn) before going back to it:
  * - only the digits' colour, and only their bright cores: for glowing
  *   digits next to labels in another colour (e.g. green millivolts under a
- *   purple "MILLIVOLTS" label, where the glow joins the 1 and 0 of "10").
+ *   purple "MILLIVOLTS" label, where the glow joins the 1 and 0 of "10");
+ *   first, as it reads real Shearwater screens best;
+ * - a local threshold, compared with the surroundings at two scales (glare
+ *   or a bright bezel in the box; small and large digits).
  */
-let VARIANTS: ScanVariant[] = [{ adaptive: 1 }, { adaptive: 1.6 }, { inkColour: true, gamma: 3 }];
-let variant = 0;
+let VARIANTS: ScanVariant[] = [{ inkColour: true, gamma: 3 }, { adaptive: 1 }, { adaptive: 1.6 }];
+let best = 0;
+let explore = 0;
+let current = 0;
+let misses = 0;
+const nextOther = (i: number) => {
+  let n = (i + 1) % VARIANTS.length;
+  if (n === best) n = (n + 1) % VARIANTS.length;
+  return n;
+};
 /** For testing. */
 export const setScanVariants = (v: ScanVariant[]) => {
   VARIANTS = v;
-  variant = 0;
+  best = explore = current = misses = 0;
 };
 
 const k = (area: Area, lineWidth: number) => lineWidth / area.width;

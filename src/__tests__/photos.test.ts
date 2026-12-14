@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_CHECKLISTS, normalizeChecklist } from '../lib/checklists';
 import { millivoltsOutOfRange, pickMillivolts, type OcrWord } from '../lib/ocr';
-import { CellVoter, findRows, shapes } from '../lib/scan';
+import { CellVoter, findRows, shapes, typicalDigitWidth } from '../lib/scan';
 import { parseSession, serializeSession } from '../lib/sessionFile';
 import { addPhoto, completeItem, newSession, photoPairSeconds, removePhoto } from '../lib/sessions';
 import type { PhotoRef } from '../lib/types';
@@ -235,5 +235,24 @@ describe('photos in a session', () => {
     await store.deleteSession(session.id);
     expect(await backend.listFiles('photos')).toHaveLength(0);
     expect(await backend.listFiles('sessions')).toHaveLength(0);
+  });
+});
+
+describe('typicalDigitWidth', () => {
+  it('is the width of a wide digit even when most digits are 1s', () => {
+    // "11.1 10.0 10.3" from a real Shearwater frame: 1s about 21, others about 35.
+    expect(typicalDigitWidth([22, 22, 21, 20, 35, 21, 34, 20, 34], 89)).toBeGreaterThanOrEqual(34);
+    // 1s and 0s only a little apart (27–35 against 44–46), with a touching "10" (82).
+    expect(typicalDigitWidth([27, 46, 44, 82, 27, 35, 46, 32], 112)).toBe(46);
+  });
+
+  it('ignores touching pairs', () => {
+    expect(typicalDigitWidth([32, 31, 30, 24, 44, 43, 68, 42], 94)).toBe(43);
+  });
+
+  it('copes with a row of only 1s or no 1s', () => {
+    expect(typicalDigitWidth([20, 21, 22, 21, 20, 22], 90)).toBeGreaterThan(30);
+    expect(typicalDigitWidth([40, 42, 41, 43], 90)).toBe(42);
+    expect(typicalDigitWidth([], 90)).toBe(45);
   });
 });

@@ -163,12 +163,12 @@ still read) and turns it black-on-white. It uses the brightest colour channel,
 so green, yellow, red or white digits all work. Each pixel is compared with
 its own surroundings rather than with one threshold, so a bright bezel or glare
 in the box doesn't hide the digits, at two neighbourhood sizes to suit both
-small (far) and large (close) digits. A third way keeps only pixels in the
-digits' own colour (the brightest colour in the box), and only their bright
-cores: on a dark screen the glow of the digits can join the 1 and 0 of "10",
-and a label in another colour right above them (Shearwater's purple
-"MILLIVOLTS") can touch them. The scanner stays with the way that reads and
-moves to the next when a frame gives nothing. It then splits the picture into
+small (far) and large (close) digits. The first way tried keeps only pixels in
+the digits' own colour (the brightest colour in the box), and only their
+bright cores: on a dark screen the glow of the digits can join the 1 and 0 of
+"10", and a label in another colour right above them (Shearwater's purple
+"MILLIVOLTS") can touch them. The scanner stays with the way that read last and
+tries another after two frames in a row without a reading. It then splits the picture into
 shapes:
 
 - shapes of digit height whose bottoms line up form a row (a tilted phone is
@@ -179,7 +179,9 @@ shapes:
   placed where the screen shows it;
 - each number is read on its own; when the reader returns fewer digits than
   there are digit shapes (a "1" is easily lost), the digits are read one by
-  one, and a narrow upright shape is a 1.
+  one, and a narrow upright shape is a 1. "Narrow" is measured against the
+  row's other digits; as millivolts like `11.1 10.0 10.3` are mostly 1s, the
+  widths are first split into 1s and wider digits.
 
 A row is only accepted when all values are in the expected range (air
 6.5–13 mV, also for the negative check on air; 100% oxygen above 30 mV) and written the same way (`8 10.0 12.6` is a
