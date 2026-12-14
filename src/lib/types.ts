@@ -149,8 +149,11 @@ export type ThemePreference = 'dark' | 'light';
 
 /** Contents of settings.json in the root Drive folder. */
 export type AppSettings = {
-  /** Ids of the checklists ("rebreathers") the user enabled. */
-  enabledChecklists: string[];
+  /**
+   * Ids of the checklists ("rebreathers") the user switched off. Every other
+   * checklist is enabled, so new and imported checklists are on by default.
+   */
+  disabledChecklists: string[];
   /** Linearity warning threshold in percent (1–25, default 5). */
   cellDeviationThreshold: number;
   theme: ThemePreference;
@@ -161,7 +164,7 @@ export type AppSettings = {
 export const DEFAULT_CELL_THRESHOLD = 5;
 
 export const DEFAULT_SETTINGS: AppSettings = {
-  enabledChecklists: [],
+  disabledChecklists: [],
   cellDeviationThreshold: DEFAULT_CELL_THRESHOLD,
   theme: 'light',
   diverName: '',

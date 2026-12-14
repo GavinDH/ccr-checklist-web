@@ -1,3 +1,4 @@
+import { isChecklistEnabled } from '../lib/settings';
 import { useEffect, useState } from 'react';
 import { Check, Footprints, ListChecks, Play } from 'lucide-react';
 import type { ReactNode } from 'react';
@@ -19,7 +20,7 @@ export function StartPage() {
 
   const enabled = (files ?? [])
     .map((f) => f.checklist)
-    .filter((c): c is NonNullable<typeof c> => !!c && settings.enabledChecklists.includes(c.id));
+    .filter((c): c is NonNullable<typeof c> => !!c && isChecklistEnabled(settings, c.id));
   const selected = enabled.find((c) => c.id === checklistId) ?? enabled[0];
   const noneEnabled = !loading && !!files && !selected;
 

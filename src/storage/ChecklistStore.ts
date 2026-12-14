@@ -64,7 +64,14 @@ export class ChecklistStore {
 
   async loadSettings(): Promise<{ settings: AppSettings; error?: string }> {
     if (!this.settingsFileId) return parseSettings(null);
-    return parseSettings(await this.backend.readText({ id: this.settingsFileId, mimeType: JSON_MIME }));
+    const { settings, error, legacyEnabled } = parseSettings(await this.backend.readText({ id: this.settingsFileId, mimeType: JSON_MIME }));
+    if (!legacyEnabled) return { settings, error };
+    // Older settings listed the enabled checklists: keep the others switched
+    // off, and from now on new checklists are enabled.
+    const ids = (await this.listChecklists()).flatMap((f) => (f.checklist ? [f.checklist.id] : []));
+    const migrated = { ...settings, disabledChecklists: ids.filter((id) => !legacyEnabled.includes(id)) };
+    await this.saveSettings(migrated);
+    return { settings: migrated, error };
   }
 
   async saveSettings(settings: AppSettings): Promise<void> {

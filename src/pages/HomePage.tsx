@@ -8,17 +8,12 @@ import { href, navigate } from '../router';
 
 /** Mirrors the native Home tab: checklist history + "Start New CCR Checklist". */
 export function HomePage() {
-  const { store, settings } = useApp();
+  const { store } = useApp();
   const { data: sessions, loading, reload } = useLoad(() => store.listSessions(), [store]);
   const sessionsUrl = store.backend.folderUrl('sessions');
 
-  const handleStart = () => {
-    if (settings.enabledChecklists.length === 0) {
-      navigate({ name: 'checklists', message: 'Please select your CCR checklist/rebreather first.' });
-      return;
-    }
-    navigate({ name: 'start' });
-  };
+  // The start page sends the diver to Checklists when none is enabled.
+  const handleStart = () => navigate({ name: 'start' });
 
   const ongoing = sessions?.filter((s) => s.status === 'ongoing') ?? [];
   const history = sessions?.filter((s) => s.status !== 'ongoing') ?? [];

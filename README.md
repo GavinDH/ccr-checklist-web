@@ -44,7 +44,7 @@ The build output is a static site (`dist/`) that can be hosted anywhere.
 | Native app | Web app |
 | --- | --- |
 | **Home**: checklist history, *Start New CCR Checklist* | Same. History comes from the `Sessions` folder in Drive |
-| **Checklists**: enable the rebreather checklist you use | Same. The enabled list is stored in `settings.json`; checklists can be added, imported, edited and deleted |
+| **Checklists**: enable the rebreather checklist you use | Same, except every checklist is enabled unless switched off (the switched-off ones are stored in `settings.json`); checklists can be added, imported, edited and deleted |
 | **Start**: pick rebreather + mode (*Guided*: one enforced step at a time; *Regular*: full checklist, any order) | Same |
 | **Session**: confirm each check (timestamped), cell mV in air / oxygen, linearity worksheet (`air mV / 0.21`, ±threshold warning, never blocking), auto-complete when all checks are done, *Mark Session Abandoned* | Same, plus optional notes and value inputs (`input` items), saved to Drive after every confirmation |
 | **Settings**: light/dark theme, cell deviation threshold (default 5%, 1–25), safety disclaimer, remove all previous checklists, app info | Same, plus diver name and Drive folder info |
@@ -59,7 +59,7 @@ Browser (this app)  ── OAuth token ──▶  Google Identity Services
         └── Drive REST API v3 (fetch) ──▶  Google Drive
                                             └── CCR Checklists/
                                                 ├── README.md        (explains the folder & formats)
-                                                ├── settings.json    (enabled checklists, threshold, theme, diver)
+                                                ├── settings.json    (switched-off checklists, threshold, theme, diver)
                                                 ├── Checklists/
                                                 │   └── kiss-sidewinder-pre-dive.json
                                                 ├── Sessions/

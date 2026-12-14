@@ -1,3 +1,4 @@
+import { isChecklistEnabled } from '../lib/settings';
 import { useRef, useState } from 'react';
 import { useApp } from '../AppContext';
 import { FileWarning, FolderOpen, ListChecks, Pencil, Plus, RefreshCw, Trash2, TriangleAlert, Upload } from 'lucide-react';
@@ -18,7 +19,7 @@ export function ChecklistsPage({ message }: { message?: string }) {
   const { store, settings, updateSettings, reportError } = useApp();
   const { data: files, loading, reload } = useLoad(() => store.listChecklists(), [store]);
   const folderUrl = store.backend.folderUrl('checklists');
-  const enabled = new Set(settings.enabledChecklists);
+  const enabled = { has: (id: string) => isChecklistEnabled(settings, id) };
   const fileInput = useRef<HTMLInputElement>(null);
   const [importMessage, setImportMessage] = useState<{ ok: boolean; text: string } | null>(null);
 
@@ -47,16 +48,17 @@ export function ChecklistsPage({ message }: { message?: string }) {
   };
 
   const setEnabled = (id: string, on: boolean) => {
-    const next = settings.enabledChecklists.filter((x) => x !== id);
-    if (on) next.push(id);
-    void updateSettings({ enabledChecklists: next });
+    const next = settings.disabledChecklists.filter((x) => x !== id);
+    if (!on) next.push(id);
+    void updateSettings({ disabledChecklists: next });
   };
 
   const remove = async (fileId: string, name: string, checklistId?: string) => {
     if (!confirm(`Move "${name}" to the Google Drive trash? Past sessions keep their own copy of the checklist.`)) return;
     try {
       await store.deleteChecklist(fileId);
-      if (checklistId && enabled.has(checklistId)) setEnabled(checklistId, false);
+      // Forget a deleted checklist's switch, so a new one with the same id starts enabled.
+      if (checklistId && !enabled.has(checklistId)) setEnabled(checklistId, true);
       await reload();
     } catch (e) {
       reportError(e);

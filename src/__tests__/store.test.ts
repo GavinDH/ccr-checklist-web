@@ -1,3 +1,4 @@
+import { isChecklistEnabled } from '../lib/settings';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_CHECKLISTS } from '../lib/checklists';
 import { completeItem, newSession } from '../lib/sessions';
@@ -67,10 +68,34 @@ describe('ChecklistStore', () => {
   it('persists settings', async () => {
     const store = new ChecklistStore(new DemoBackend(memoryStorage()));
     await store.init();
-    await store.saveSettings({ ...DEFAULT_SETTINGS, enabledChecklists: ['kiss-sidewinder-pre-dive'], cellDeviationThreshold: 8 });
+    await store.saveSettings({ ...DEFAULT_SETTINGS, disabledChecklists: ['kiss-sidewinder-pre-dive'], cellDeviationThreshold: 8 });
     expect((await store.loadSettings()).settings).toMatchObject({
-      enabledChecklists: ['kiss-sidewinder-pre-dive'],
+      disabledChecklists: ['kiss-sidewinder-pre-dive'],
       cellDeviationThreshold: 8,
     });
+  });
+
+  it('enables every checklist by default', async () => {
+    const store = new ChecklistStore(new DemoBackend(memoryStorage()));
+    await store.init();
+    const { settings } = await store.loadSettings();
+    const ids = (await store.listChecklists()).map((f) => f.checklist!.id);
+    expect(ids.length).toBeGreaterThan(0);
+    expect(ids.every((id) => isChecklistEnabled(settings, id))).toBe(true);
+  });
+
+  it('turns an older list of enabled checklists into switched-off ones', async () => {
+    const backend = new DemoBackend(memoryStorage());
+    const store = new ChecklistStore(backend);
+    await store.init();
+    const kiss = (await store.listChecklists())[0].checklist!;
+    await store.saveChecklist(null, { ...kiss, id: 'other', name: 'Other' });
+    const file = (await backend.listFiles('root')).find((f) => f.name === 'settings.json')!;
+    await backend.updateFile(file.id, { content: JSON.stringify({ enabledChecklists: [kiss.id] }) });
+    const { settings } = await store.loadSettings();
+    expect(settings.disabledChecklists).toEqual(['other']);
+    expect(isChecklistEnabled(settings, kiss.id)).toBe(true);
+    // Saved, so it happens once.
+    expect(await backend.readText(file)).toContain('"disabledChecklists"');
   });
 });

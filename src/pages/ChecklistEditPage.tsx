@@ -135,10 +135,10 @@ export function ChecklistEditPage({ fileId }: { fileId: string | null }) {
         source.id,
       );
       const savedId = await store.saveChecklist(fileId, content);
-      // Keep the checklist enabled if its id was renamed.
-      if (originalId && originalId !== content.id && settings.enabledChecklists.includes(originalId)) {
+      // Keep the checklist switched off if its id was renamed.
+      if (originalId && originalId !== content.id && settings.disabledChecklists.includes(originalId)) {
         await updateSettings({
-          enabledChecklists: settings.enabledChecklists.map((x) => (x === originalId ? content.id : x)),
+          disabledChecklists: settings.disabledChecklists.map((x) => (x === originalId ? content.id : x)),
         });
       }
       setDraft(content);
