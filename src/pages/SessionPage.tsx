@@ -216,7 +216,7 @@ export function SessionPage({ id }: { id: string }) {
           </>
         }
         actions={
-          <button type="button" className="icon-btn surface" aria-label="Share checklist as PDF or image" onClick={() => setSharing(true)}>
+          <button type="button" className="icon-btn surface" aria-label="Share checklist as image or PDF" onClick={() => setSharing(true)}>
             <Share size={18} />
           </button>
         }
@@ -284,7 +284,7 @@ export function SessionPage({ id }: { id: string }) {
         ) : (
           <>
             <button className="btn primary block" onClick={() => setSharing(true)}>
-              <Share size={18} /> Share as PDF or image
+              <Share size={18} /> Share as image or PDF
             </button>
             <a className="btn surface block" href="#/">
               Back to History

@@ -46,7 +46,7 @@ export async function buildShareFile(session: ChecklistSession, format: Format, 
  */
 export function ShareSheet(props: { session: ChecklistSession; onClose(): void }) {
   const { store, reportError } = useApp();
-  const [format, setFormat] = useState<Format>('pdf');
+  const [format, setFormat] = useState<Format>('image');
   const [prepared, setPrepared] = useState<Prepared | null>(null);
   const [error, setError] = useState<string | null>(null);
   const photos = useRef<Promise<ReportPhotos> | null>(null);
@@ -120,8 +120,8 @@ export function ShareSheet(props: { session: ChecklistSession; onClose(): void }
           value={format}
           onChange={setFormat}
           options={[
-            { value: 'pdf', label: <><FileText size={16} /> PDF</> },
             { value: 'image', label: <><ImageIcon size={16} /> Image</> },
+            { value: 'pdf', label: <><FileText size={16} /> PDF</> },
           ]}
         />
         <div className={`share-preview ${format}`}>

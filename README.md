@@ -192,12 +192,12 @@ or deleting a checklist never changes past sessions.
 
 ### Sharing a session
 
-The share button on a session (and *Share as PDF or image* below a finished
+The share button on a session (and *Share as image or PDF* below a finished
 one) makes a report with every check, its time, values, millivolt and
 linearity tables, notes and photos:
 
-- **PDF**: A4 pages, breaking between checks, ready to print or send;
-- **Image**: one long PNG, handy in a chat.
+- **Image** (the default): one long PNG, handy in a chat;
+- **PDF**: A4 pages, breaking between checks, ready to print or send.
 
 *Share* opens the phone's own share sheet (iPhone and Android: Messages,
 WhatsApp, Mail, Save to Files, AirDrop, …). Where the browser can't share
