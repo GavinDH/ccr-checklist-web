@@ -440,11 +440,6 @@ function ItemCard(props: {
           {completed ? <Check size={17} strokeWidth={3} /> : props.index + 1}
         </span>
         <div className="item-head-text">
-          {item.criticality === 'critical' && (
-            <span className="tag critical">
-              <TriangleAlert size={12} /> Critical
-            </span>
-          )}
           <h3>{item.title}</h3>
           {item.detail && <p className="muted">{item.detail}</p>}
         </div>

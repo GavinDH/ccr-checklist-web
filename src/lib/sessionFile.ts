@@ -65,8 +65,7 @@ function itemBlock(session: ChecklistSession, item: ChecklistItemDefinition, ind
   const completion = completionFor(session, item.id);
   const out: string[] = [];
   const box = completion ? '[x] ✅' : '[ ] ⬜';
-  const crit = item.criticality === 'critical' ? ' *(critical)*' : '';
-  out.push(`### ${index + 1}. ${box} ${item.title}${crit}`, '');
+  out.push(`### ${index + 1}. ${box} ${item.title}`, '');
   if (item.detail) out.push(item.detail, '');
   if (item.expectedAction) out.push(`**Expected action:** ${item.expectedAction}`, '');
   out.push(completion ? `**Confirmed:** ${formatDateTime(completion.completedAt, true)}` : '**Not confirmed**', '');

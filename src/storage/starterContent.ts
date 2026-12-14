@@ -91,7 +91,7 @@ Example:
 }
 \`\`\`
 
-* \`criticality\`: \`standard\` or \`critical\`.
+* \`criticality\`: \`standard\` or \`critical\` (kept for the native app; not shown here).
 * \`cellCalibration\`: records cell millivolts (\`phase\`: \`air\`, \`oxygen\` or \`both\`; 3–5 cells).
 * \`linearityCheck\`: compares the air and oxygen millivolts of the same \`groupId\`
   (expected oxygen mV = air mV ÷ 0.21) and warns when a cell deviates more than

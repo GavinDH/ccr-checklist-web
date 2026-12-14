@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useApp } from '../AppContext';
 import { ArrowDown, ArrowUp, Code, Eye, ListChecks, Plus, Save, Trash2 } from 'lucide-react';
-import { Group, Loading, PageHeader, Segmented, Toggle } from '../components/ui';
+import { Group, Loading, PageHeader, Toggle } from '../components/ui';
 import { normalizeChecklist, parseChecklistJson, serializeChecklist, slugify } from '../lib/checklists';
 import type { CellCount, ChecklistDefinition, ChecklistItemDefinition, ChecklistItemInput } from '../lib/types';
 import { href, navigate } from '../router';
@@ -208,7 +208,6 @@ export function ChecklistEditPage({ fileId }: { fileId: string | null }) {
                           <span className="row-label ellipsis">{it.title || 'Untitled item'}</span>
                           <span className="row-desc ellipsis">
                             {kindLabel(itemKind(it))}
-                            {it.criticality === 'critical' && ' · critical'}
                           </span>
                         </span>
                       </button>
@@ -257,7 +256,7 @@ export function ChecklistEditPage({ fileId }: { fileId: string | null }) {
               <ol className="preview-list">
                 {draft.items.map((it, index) => (
                   <li key={`p-${it.id}-${index}`}>
-                    <span className={`step ${it.criticality === 'critical' ? 'critical' : ''}`}>{index + 1}</span>
+                    <span className="step">{index + 1}</span>
                     <div>
                       <strong className="small">{it.title || 'Untitled item'}</strong>
                       {it.detail && <div className="muted small">{it.detail}</div>}
@@ -345,19 +344,6 @@ function ItemEditor(props: {
       </div>
       <Field label="Detail" value={item.detail} multiline onChange={(detail) => onChange({ detail })} />
       <Field label="Expected action" value={item.expectedAction ?? ''} multiline onChange={(expectedAction) => onChange({ expectedAction })} />
-
-      <div className="field">
-        <span>Criticality</span>
-        <Segmented
-          label="Criticality"
-          value={item.criticality}
-          onChange={(criticality) => onChange({ criticality })}
-          options={[
-            { value: 'standard', label: 'Standard' },
-            { value: 'critical', label: 'Critical' },
-          ]}
-        />
-      </div>
 
       <div className="field">
         <span>Item type</span>

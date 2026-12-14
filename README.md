@@ -48,7 +48,7 @@ The build output is a static site (`dist/`) that can be hosted anywhere.
 | **Start**: pick rebreather + mode (*Guided*: one enforced step at a time; *Regular*: full checklist, any order) | Same |
 | **Session**: confirm each check (timestamped), cell mV in air / oxygen, linearity worksheet (`air mV / 0.21`, ±threshold warning, never blocking), auto-complete when all checks are done, *Mark Session Abandoned* | Same, plus optional notes and value inputs (`input` items), saved to Drive after every confirmation |
 | **Settings**: light/dark theme, cell deviation threshold (default 5%, 1–25), safety disclaimer, remove all previous checklists, app info | Same, plus diver name and Drive folder info |
-| **Checklist Admin** (server-side, admin users only) | **Checklist editor** for every user: details, items, reorder, criticality, notes, calibration/linearity groups, value inputs, raw JSON mode |
+| **Checklist Admin** (server-side, admin users only) | **Checklist editor** for every user: details, items, reorder, notes, calibration/linearity groups, value inputs, raw JSON mode |
 | Account sync, CCR requests from the backend | Replaced by Google sign-in + Drive (no server); backend-assigned CCR requests are not available |
 
 ## How it works
@@ -107,7 +107,7 @@ account and therefore has their own checklists and history.
 }
 ```
 
-- `criticality`: `standard` | `critical`
+- `criticality`: `standard` | `critical` (kept for compatibility with the native app; the web app does not show it)
 - `cellCalibration`: records cell millivolts; `phase` is `air`, `oxygen` or `both`, with 3–5 cells.
 - `linearityCheck`: compares the air and oxygen mV recorded by calibration items
   with the same `groupId`.

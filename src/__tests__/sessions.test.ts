@@ -54,7 +54,7 @@ describe('sessions', () => {
     expect(md).toContain('# Kiss Sidewinder Protec');
     expect(md).toContain('| Status | 🟡 ONGOING |');
     expect(md).toContain('| Diver | Alex |');
-    expect(md).toContain('### 1. [x] ✅ Turn on computer, note millivolts *(critical)*');
+    expect(md).toContain('### 1. [x] ✅ Turn on computer, note millivolts');
     expect(md).toContain('| C1 | 10 |');
     expect(md).toContain('> 📝 cell 3 slow');
     expect(md).toContain('**Linearity (±5%):** ⚠️ Warning: review cell deviation');

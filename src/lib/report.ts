@@ -222,10 +222,6 @@ function itemBlock(l: Layout, session: ChecklistSession, item: ChecklistItemDefi
     ctx.fillText(time, W - PAD, top + 3);
     ctx.textAlign = 'left';
   });
-  if (item.criticality === 'critical') {
-    pill(l, 'CRITICAL', x, l.y, C.danger, C.dangerSoft, 10);
-    l.y += 26;
-  }
   if (item.detail) l.text(item.detail, x, width, 12.5, { color: C.muted });
 
   if (item.cellCalibration?.enabled) {
