@@ -2252,3 +2252,47 @@ textarea::placeholder {
 .camera-shutter:disabled {
   opacity: 0.4;
 }
+
+/* Share sheet ------------------------------------------------------------ */
+.share-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.share-sheet .segmented button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.share-preview {
+  display: grid;
+  place-items: center;
+  min-height: 220px;
+  max-height: 48vh;
+  overflow: auto;
+  border-radius: var(--radius-sm);
+  background: var(--surface-3);
+  padding: 10px;
+}
+
+.share-preview img {
+  width: 100%;
+  height: auto;
+  display: block;
+  border-radius: 6px;
+  box-shadow: var(--shadow);
+  background: #fff;
+}
+
+.share-preview.pdf img {
+  max-width: 300px;
+}
+
+.share-info {
+  margin: 0;
+  text-align: center;
+  overflow-wrap: anywhere;
+}

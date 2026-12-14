@@ -63,7 +63,8 @@ export function canvasToPng(canvas: HTMLCanvasElement, timeoutMs = 3000): Promis
   });
 }
 
-function toBlob(canvas: HTMLCanvasElement, type: string, quality?: number): Promise<Blob> {
+/** Encodes a canvas; fails when the browser returns nothing (e.g. out of memory). */
+export function toBlob(canvas: HTMLCanvasElement, type: string, quality?: number): Promise<Blob> {
   return new Promise((resolve, reject) =>
     canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('Could not encode the image.'))), type, quality),
   );

@@ -10,6 +10,7 @@ import {
   Check,
   Plus,
   ScanLine,
+  Share,
   StickyNote,
   Target,
   Timer,
@@ -17,6 +18,7 @@ import {
   TriangleAlert,
 } from 'lucide-react';
 import { CameraSheet } from '../components/camera';
+import { ShareSheet } from '../components/share';
 import { PhotoThumb, primePhotoUrl } from '../components/photos';
 import { compressImage } from '../lib/image';
 import { readPhotoMillivolts } from '../lib/scan';
@@ -69,6 +71,7 @@ export function SessionPage({ id }: { id: string }) {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
+  const [sharing, setSharing] = useState(false);
   const pending = useRef<ChecklistSession | null>(null);
   /** Latest session, so photo uploads that finish later never overwrite newer changes. */
   const latest = useRef<ChecklistSession | null>(null);
@@ -212,7 +215,13 @@ export function SessionPage({ id }: { id: string }) {
             {session.mode === 'guided' ? 'Guided' : 'Regular'} · {session.diver || 'no diver'} · {formatDateTime(session.startedAt)}
           </>
         }
+        actions={
+          <button type="button" className="icon-btn surface" aria-label="Share checklist as PDF or image" onClick={() => setSharing(true)}>
+            <Share size={18} />
+          </button>
+        }
       />
+      {sharing && <ShareSheet session={session} onClose={() => setSharing(false)} />}
 
       <section className="card session-hero" aria-label="Progress">
         <div className="stats">
@@ -274,6 +283,9 @@ export function SessionPage({ id }: { id: string }) {
           </button>
         ) : (
           <>
+            <button className="btn primary block" onClick={() => setSharing(true)}>
+              <Share size={18} /> Share as PDF or image
+            </button>
             <a className="btn surface block" href="#/">
               Back to History
             </a>

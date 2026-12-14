@@ -190,6 +190,20 @@ Always check the filled-in values against your computer.
 A copy of the checklist definition is stored inside each session, so editing
 or deleting a checklist never changes past sessions.
 
+### Sharing a session
+
+The share button on a session (and *Share as PDF or image* below a finished
+one) makes a report with every check, its time, values, millivolt and
+linearity tables, notes and photos:
+
+- **PDF**: A4 pages, breaking between checks, ready to print or send;
+- **Image**: one long PNG, handy in a chat.
+
+*Share* opens the phone's own share sheet (iPhone and Android: Messages,
+WhatsApp, Mail, Save to Files, AirDrop, …). Where the browser can't share
+files (most desktop browsers) the button downloads the file instead. The
+report is drawn in the browser; nothing is uploaded.
+
 ---
 
 ## Google Cloud setup (one time, about 10 minutes)
@@ -267,6 +281,8 @@ src/
     scan.ts                 live scanning: shapes, rows, decimal points, per-number reading, per-cell voting
     image.ts                photo compression, black/white preparation, splitting a line into numbers
     settings.ts             settings.json parsing with defaults
+    report.ts               session report drawn on a canvas (one image, or cut into A4 pages)
+    pdf.ts                  minimal PDF writer (one JPEG per A4 page)
   pages/                    Landing, Home, Checklists, Checklist editor, Start, Session, Settings
 ```
 
