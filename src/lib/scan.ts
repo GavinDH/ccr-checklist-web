@@ -10,7 +10,7 @@
  * point is placed where the shapes say it is.
  */
 
-import { binarize, loadImage, pooledCanvas, prepareForOcr } from './image';
+import { binarize, loadImage, pooledCanvas, prepareForOcr, type BinarizeOptions } from './image';
 import { pickMillivolts, recognizeNumbers, runOcr, type Box, type OcrWord } from './ocr';
 import type { CellCount } from './types';
 
@@ -327,10 +327,15 @@ async function scanArea(
   toResult: (b: Box) => Box,
   cellCount: CellCount,
   phase: 'air' | 'oxygen',
-  /** See `binarize`: the neighbourhood for a local threshold, in source pixels. */
-  adaptive?: number,
+  /** How to turn the picture black and white (see `binarize`); `adaptive` in source pixels. */
+  variant: Pick<BinarizeOptions, 'adaptive' | 'inkColour' | 'gamma'> = {},
 ): Promise<ScanResult> {
-  const line = binarize(source, area, lineWidth, focus, 'scan-line', adaptive && (adaptive * lineWidth) / area.width);
+  const line = binarize(source, area, lineWidth, {
+    ...variant,
+    focus,
+    poolKey: 'scan-line',
+    adaptive: variant.adaptive && (variant.adaptive * lineWidth) / area.width,
+  });
   const k = lineWidth / area.width;
   const ctx = line.getContext('2d', { willReadFrequently: true })!;
   const { data } = ctx.getImageData(0, 0, line.width, line.height);
@@ -410,7 +415,8 @@ export async function scanFrame(
   // The guide box is read 900 px wide; the margin around it at the same scale.
   const lineWidth = Math.round((900 * area.width) / region.width);
   const centre = region.y + region.height / 2;
-  return scanArea(
+  const v = VARIANTS[variant % VARIANTS.length];
+  const result = await scanArea(
     source,
     area,
     lineWidth,
@@ -434,19 +440,32 @@ export async function scanFrame(
     }),
     cellCount,
     phase,
-    region.height * NEIGHBOURHOOD[frameCount++ % NEIGHBOURHOOD.length],
+    { ...v, adaptive: v.adaptive && region.height * v.adaptive },
   );
+  // Keep what works; after a frame without a reading, try the next way.
+  if (!result.values) variant++;
+  return result;
 }
 
+/** A way to turn a frame black and white; `adaptive` as a fraction of the guide box height. */
+export type ScanVariant = Pick<BinarizeOptions, 'adaptive' | 'inkColour' | 'gamma'>;
+
 /**
- * Local threshold neighbourhoods (see `binarize`), as a fraction of the
- * guide box height, taken in turn frame after frame: the smaller suits
- * small digits, the larger big ones (the whole number stays readable).
+ * Screens and cameras differ, so frames are read in one of these ways; the
+ * scanner stays with the one that reads and moves on when it doesn't:
+ * - a local threshold, compared with the surroundings at two scales (glare
+ *   or a bright bezel in the box; small and large digits);
+ * - only the digits' colour, and only their bright cores: for glowing
+ *   digits next to labels in another colour (e.g. green millivolts under a
+ *   purple "MILLIVOLTS" label, where the glow joins the 1 and 0 of "10").
  */
-let NEIGHBOURHOOD = [1, 1.6];
-let frameCount = 0;
+let VARIANTS: ScanVariant[] = [{ adaptive: 1 }, { adaptive: 1.6 }, { inkColour: true, gamma: 3 }];
+let variant = 0;
 /** For testing. */
-export const setNeighbourhood = (v: number[]) => (NEIGHBOURHOOD = v);
+export const setScanVariants = (v: ScanVariant[]) => {
+  VARIANTS = v;
+  variant = 0;
+};
 
 const k = (area: Area, lineWidth: number) => lineWidth / area.width;
 
@@ -464,16 +483,21 @@ export async function scanPhoto(
   const area = { x: 0, y: 0, width: size.width, height: size.height };
   const lineWidth = 1600;
   const kk = k(area, lineWidth);
-  return scanArea(
-    source,
-    area,
-    lineWidth,
-    undefined,
-    (rows) => rows.filter((r) => r.height >= 14).sort((a, b) => b.y1 - a.y1).slice(0, 5),
-    (b) => ({ x0: b.x0 / kk / size.width, x1: b.x1 / kk / size.width, y0: b.y0 / kk / size.height, y1: b.y1 / kk / size.height }),
-    cellCount,
-    phase,
-  );
+  const read = (v: ScanVariant) =>
+    scanArea(
+      source,
+      area,
+      lineWidth,
+      undefined,
+      (rows) => rows.filter((r) => r.height >= 14).sort((a, b) => b.y1 - a.y1).slice(0, 5),
+      (b) => ({ x0: b.x0 / kk / size.width, x1: b.x1 / kk / size.width, y0: b.y0 / kk / size.height, y1: b.y1 / kk / size.height }),
+      cellCount,
+      phase,
+      v,
+    );
+  const plain = await read({});
+  // Glowing digits next to labels in another colour: see VARIANTS.
+  return plain.values ? plain : read({ inkColour: true, gamma: 3 });
 }
 
 /**

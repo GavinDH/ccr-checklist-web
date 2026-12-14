@@ -113,21 +113,37 @@ function otsuThreshold(values: Float32Array): number {
  * bright (often coloured) digits on a dark screen become black on white.
  * `region` is in source pixels; the result is `width` pixels wide.
  */
-export function binarize(
-  source: CanvasImageSource,
-  region: { x: number; y: number; width: number; height: number },
-  width: number,
+export interface BinarizeOptions {
   /** Part of `region` (source pixels) that decides the threshold, e.g. the screen inside the guide box. */
-  focus?: { x: number; y: number; width: number; height: number },
+  focus?: { x: number; y: number; width: number; height: number };
   /** Reuse the canvas kept under this key (see `pooledCanvas`). */
-  poolKey?: string,
+  poolKey?: string;
   /**
    * Compare each pixel with its surroundings (this many output pixels around
    * it) instead of using one threshold, so a bright bezel or glare in view
    * doesn't hide the digits. Should be about twice the digit height.
    */
-  adaptive?: number,
+  adaptive?: number;
+  /**
+   * Lit digits on a dark screen: score pixels by how close they are to the
+   * digits' colour (the brightest colour in `focus`), so labels and other
+   * lines in another colour (purple labels, red PPO2) drop out.
+   */
+  inkColour?: boolean;
+  /**
+   * Above 1 keeps only the brightest cores of glowing digits, so a glow
+   * doesn't join neighbouring digits (e.g. the 1 and 0 of "10").
+   */
+  gamma?: number;
+}
+
+export function binarize(
+  source: CanvasImageSource,
+  region: { x: number; y: number; width: number; height: number },
+  width: number,
+  opts: BinarizeOptions = {},
 ): HTMLCanvasElement {
+  const { focus, poolKey, adaptive } = opts;
   const scale = width / region.width;
   const height = Math.max(1, Math.round(region.height * scale));
   const { canvas, ctx } = poolKey ? pooledCanvas(poolKey, width, height) : canvasFor(width, height);
@@ -142,6 +158,10 @@ export function binarize(
   const fy0 = focus ? Math.max(0, Math.round((focus.y - region.y) * scale)) : 0;
   const fx1 = focus ? Math.min(canvas.width, Math.round((focus.x + focus.width - region.x) * scale)) : canvas.width;
   const fy1 = focus ? Math.min(canvas.height, Math.round((focus.y + focus.height - region.y) * scale)) : canvas.height;
+  if (opts.inkColour) toInkScore(px, gray, canvas.width, [fx0, fy0, fx1, fy1]);
+  if (opts.gamma && opts.gamma !== 1) {
+    for (let j = 0; j < gray.length; j++) gray[j] = 255 * Math.pow(gray[j] / 255, opts.gamma);
+  }
   const sample = new Float32Array(Math.max(1, (fx1 - fx0) * (fy1 - fy0)));
   let n = 0;
   let sum = 0;
@@ -175,6 +195,56 @@ export function binarize(
   }
   ctx.putImageData(data, 0, 0);
   return canvas;
+}
+
+/**
+ * In place: replaces `gray` with how much of each pixel is in the colour of
+ * the brightest pixels of the focus box (the lit digits), minus a penalty for
+ * any other colour. Only for light-on-dark screens; otherwise `gray` is kept.
+ */
+function toInkScore(px: Uint8ClampedArray, gray: Float32Array, width: number, [x0, y0, x1, y1]: number[]) {
+  const hist = new Uint32Array(256);
+  let n = 0;
+  let sum = 0;
+  for (let y = y0; y < y1; y++) {
+    for (let x = x0; x < x1; x++) {
+      const v = gray[y * width + x];
+      hist[Math.round(v)]++;
+      sum += v;
+      n++;
+    }
+  }
+  if (!n || sum / n >= 128) return; // dark digits on a light screen
+  // The brightest 3%: the digits' colour.
+  let cut = 255;
+  for (let seen = 0; cut > 0 && (seen += hist[cut]) < n * 0.03; cut--);
+  let r = 0;
+  let g = 0;
+  let b = 0;
+  let k = 0;
+  for (let y = y0; y < y1; y++) {
+    for (let x = x0; x < x1; x++) {
+      const j = y * width + x;
+      if (gray[j] < cut) continue;
+      r += px[j * 4];
+      g += px[j * 4 + 1];
+      b += px[j * 4 + 2];
+      k++;
+    }
+  }
+  const len = Math.hypot(r, g, b);
+  if (!k || !len) return;
+  const [ur, ug, ub] = [r / len, g / len, b / len];
+  // A pixel of exactly the ink colour keeps its brightest channel.
+  const norm = Math.max(ur, ug, ub);
+  for (let j = 0; j < gray.length; j++) {
+    const pr = px[j * 4];
+    const pg = px[j * 4 + 1];
+    const pb = px[j * 4 + 2];
+    const along = pr * ur + pg * ug + pb * ub;
+    const off = Math.sqrt(Math.max(0, pr * pr + pg * pg + pb * pb - along * along));
+    gray[j] = Math.min(255, Math.max(0, (along - 0.7 * off) * norm));
+  }
 }
 
 /**

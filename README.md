@@ -162,9 +162,14 @@ Several times a second the app takes the guide box plus a margin around it
 still read) and turns it black-on-white. It uses the brightest colour channel,
 so green, yellow, red or white digits all work. Each pixel is compared with
 its own surroundings rather than with one threshold, so a bright bezel or glare
-in the box doesn't hide the digits; the size of that neighbourhood alternates
-between frames to suit both small (far) and large (close) digits. It then
-splits the picture into shapes:
+in the box doesn't hide the digits, at two neighbourhood sizes to suit both
+small (far) and large (close) digits. A third way keeps only pixels in the
+digits' own colour (the brightest colour in the box), and only their bright
+cores: on a dark screen the glow of the digits can join the 1 and 0 of "10",
+and a label in another colour right above them (Shearwater's purple
+"MILLIVOLTS") can touch them. The scanner stays with the way that reads and
+moves to the next when a frame gives nothing. It then splits the picture into
+shapes:
 
 - shapes of digit height whose bottoms line up form a row (a tilted phone is
   fine); the row nearest the guide box is read first;
