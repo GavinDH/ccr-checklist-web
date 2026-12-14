@@ -190,6 +190,21 @@ Always check the filled-in values against your computer.
 A copy of the checklist definition is stored inside each session, so editing
 or deleting a checklist never changes past sessions.
 
+### On the home screen
+
+The first time the site is opened on a phone, a short guide explains how to
+put it on the home screen (it then opens full screen, like an app):
+
+- **iPhone/iPad**: Safari has no install button for websites, so the guide
+  walks through Share → *Add to Home Screen* → *Add*, one step at a time;
+- **Android**: in Chrome a single *Install app* button; in other browsers the
+  steps via the ⋮ menu.
+
+*Not now* or *Done* hides it for good on that device (remembered in the
+browser); *Settings → Add to home screen* shows it again. It never shows on a
+computer or inside the installed app. `public/manifest.webmanifest` and the
+icons in `public/icons/` give the installed app its name and icon.
+
 ### Sharing a session
 
 The share button on a session (and *Share as image or PDF* below a finished

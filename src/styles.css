@@ -2296,3 +2296,165 @@ textarea::placeholder {
   text-align: center;
   overflow-wrap: anywhere;
 }
+
+/* Add-to-home-screen guide ----------------------------------------------- */
+.install-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 300;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: rgba(16, 24, 40, 0.45);
+  animation: install-fade 0.2s ease-out;
+}
+
+.install-sheet {
+  position: relative;
+  width: 100%;
+  max-width: 480px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 22px 20px calc(var(--safe-bottom) + 18px);
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow-lg);
+  animation: install-up 0.25s ease-out;
+}
+
+.install-close {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+}
+
+.install-head {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  padding-right: 36px;
+}
+
+.install-head h2 {
+  margin: 0 0 2px;
+  font-size: 1.15rem;
+  line-height: 1.25;
+}
+
+.install-head p,
+.install-sheet > p {
+  margin: 0;
+}
+
+.install-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 6px;
+  padding: 20px 16px;
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  min-height: 190px;
+}
+
+.install-card h3 {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.install-card p {
+  margin: 0;
+  line-height: 1.45;
+}
+
+.install-card-icon {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  margin-bottom: 4px;
+  border-radius: 16px;
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+
+.inline-icon {
+  vertical-align: -2px;
+}
+
+.install-dots {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  margin-top: -6px;
+}
+
+.install-dots span {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--border);
+}
+
+.install-dots span.on {
+  background: var(--accent);
+}
+
+.install-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.install-step {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+
+.install-step-n {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.install-step-icon {
+  flex: none;
+  color: var(--accent-text);
+  display: grid;
+}
+
+.install-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+@keyframes install-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes install-up {
+  from {
+    transform: translateY(40px);
+    opacity: 0;
+  }
+}

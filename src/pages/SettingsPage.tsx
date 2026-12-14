@@ -10,12 +10,14 @@ import {
   Moon,
   RefreshCw,
   ShieldAlert,
+  Smartphone,
   Sun,
   Trash2,
   User,
   Waves,
 } from 'lucide-react';
 import { Group, Modal, PageHeader, Row, Segmented } from '../components/ui';
+import { canShowInstallGuide, showInstallGuide } from '../components/install';
 import { getRootFolderName } from '../config';
 import { clampThreshold } from '../lib/settings';
 
@@ -112,6 +114,18 @@ export function SettingsPage() {
         )}
         <Row icon={<LogOut size={20} />} iconTone="danger" label="Sign out" danger onClick={disconnect} />
       </Group>
+
+      {canShowInstallGuide() && (
+        <Group>
+          <Row
+            icon={<Smartphone size={20} />}
+            label="Add to home screen"
+            description="Open the app full screen from your home screen."
+            onClick={showInstallGuide}
+            chevron
+          />
+        </Group>
+      )}
 
       <Group title="Diver" footer="Recorded on every session. Leave empty to use your Google account name.">
         <div className="row-block">
