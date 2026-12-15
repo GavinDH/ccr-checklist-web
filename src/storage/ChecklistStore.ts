@@ -20,12 +20,12 @@ import type {
   SessionSummary,
 } from '../lib/types';
 import type { FileBackend } from './FileBackend';
-import { README_CONTENT, README_NAME, SETTINGS_NAME } from './starterContent';
+const SETTINGS_NAME = 'settings.json';
 
 const MARKDOWN_MIME = 'text/markdown';
 const JSON_MIME = 'application/json';
 
-/** All app logic on top of a FileBackend (Google Drive or demo storage). */
+/** All app logic on top of a FileBackend (on this device, or in memory for tests). */
 export class ChecklistStore {
   readonly backend: FileBackend;
   private settingsFileId: string | null = null;
@@ -34,19 +34,15 @@ export class ChecklistStore {
     this.backend = backend;
   }
 
-  /** Creates folders and starter files (README, settings, default checklist) when missing. */
+  /** Creates the starter files (settings, default checklists) when missing. */
   async init(): Promise<void> {
     await this.backend.init();
-    const [readme, settings] = await Promise.all([
-      this.backend.findFile('root', README_NAME),
-      this.backend.findFile('root', SETTINGS_NAME),
-    ]);
-    if (!readme) await this.backend.createFile('root', README_NAME, README_CONTENT, MARKDOWN_MIME);
+    const settings = await this.backend.findFile('root', SETTINGS_NAME);
     if (settings) {
       this.settingsFileId = settings.id;
       return;
     }
-    // Brand-new folder: write default settings and the bundled checklist(s).
+    // Brand-new storage: write default settings and the bundled checklist(s).
     // Seeding only happens once, so deleting the default checklist sticks.
     this.settingsFileId = (
       await this.backend.createFile('root', SETTINGS_NAME, serializeSettings(parseSettings(null).settings), JSON_MIME)

@@ -1,40 +1,48 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useApp } from '../AppContext';
 import {
-  Cloud,
+  Download,
   ExternalLink,
-  FolderOpen,
   Gauge,
+  HardDrive,
   Info,
-  LogOut,
   Moon,
-  RefreshCw,
   ShieldAlert,
   Smartphone,
   Sun,
   Trash2,
+  Upload,
   User,
   Waves,
 } from 'lucide-react';
 import { Group, Modal, PageHeader, Row, Segmented } from '../components/ui';
-import { canShowInstallGuide, showInstallGuide } from '../components/install';
-import { getRootFolderName } from '../config';
+import { canShowInstallGuide, isInstalled, showInstallGuide } from '../components/install';
+import { backupFileName, makeBackup, parseBackup, type Backup } from '../lib/backup';
+import { downloadFile, formatBytes, isIOS } from '../lib/download';
 import { clampThreshold } from '../lib/settings';
+import { LocalBackend } from '../storage/LocalBackend';
 
 const APP_VERSION = '1.0.0';
 
-/** Mirrors the native Settings tab; settings are stored in settings.json in Drive. */
+/** Mirrors the native Settings tab; settings are stored on this device. */
 export function SettingsPage() {
-  const { store, settings, setSettings, updateSettings, reportError, userName, disconnect } = useApp();
+  const { store, settings, updateSettings, reportError } = useApp();
   const [thresholdInput, setThresholdInput] = useState(String(settings.cellDeviationThreshold));
   const [diverInput, setDiverInput] = useState(settings.diverName);
   const [showDisclaimer, setShowDisclaimer] = useState(false);
   const [showDeleteHistory, setShowDeleteHistory] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [historyMessage, setHistoryMessage] = useState<string | null>(null);
-  const [reloadMessage, setReloadMessage] = useState<string | null>(null);
-  const rootUrl = store.backend.folderUrl('root');
-  const isDrive = store.backend.kind === 'drive';
+  const [usage, setUsage] = useState<{ used: number; persisted: boolean } | null>(null);
+  const [backupMessage, setBackupMessage] = useState<string | null>(null);
+  const [restore, setRestore] = useState<Backup | null>(null);
+  const [restoring, setRestoring] = useState(false);
+  const restoreInput = useRef<HTMLInputElement>(null);
+  const local = store.backend instanceof LocalBackend ? store.backend : null;
+
+  useEffect(() => {
+    void local?.usage().then((u) => u && setUsage(u));
+  }, [local]);
 
   const handleThresholdBlur = () => {
     const parsed = Number(thresholdInput.replace(',', '.'));
@@ -62,57 +70,92 @@ export function SettingsPage() {
     }
   };
 
-  const reloadFromDrive = async () => {
+  const backUp = async () => {
+    if (!local) return;
+    setBackupMessage(null);
     try {
-      const { settings: fresh, error } = await store.loadSettings();
-      setSettings(fresh);
-      setThresholdInput(String(fresh.cellDeviationThreshold));
-      setDiverInput(fresh.diverName);
-      setReloadMessage(error ?? 'Settings reloaded from settings.json.');
+      const backup = makeBackup(await local.exportAll());
+      downloadFile(new Blob([JSON.stringify(backup)], { type: 'application/json' }), backupFileName());
+      const n = backup.files.length;
+      setBackupMessage(`Backup saved (${n} file${n === 1 ? '' : 's'}).${isIOS() ? ' Find it in the Files app.' : ''}`);
     } catch (e) {
       reportError(e);
     }
   };
 
+  const pickRestore = async (file: File | undefined) => {
+    if (!file) return;
+    setBackupMessage(null);
+    try {
+      setRestore(parseBackup(await file.text()));
+    } catch (e) {
+      setBackupMessage((e as Error).message);
+    }
+  };
+
+  const doRestore = async () => {
+    if (!local || !restore) return;
+    setRestoring(true);
+    try {
+      await local.replaceAll(restore.files);
+      window.location.hash = '#/';
+      window.location.reload();
+    } catch (e) {
+      setRestoring(false);
+      reportError(e);
+    }
+  };
+
+  // Safari can clear data of websites that are not used for a while; the
+  // home-screen app is kept.
+  const storageNote =
+    usage && !usage.persisted && !isInstalled()
+      ? ' Add the app to your home screen so the browser keeps it, and make a backup now and then.'
+      : ' Make a backup now and then.';
+
   return (
     <>
       <PageHeader
         title="Settings"
-        subtitle={
-          <>
-            Stored in <code>settings.json</code> in your Drive folder.
-          </>
-        }
-        actions={
-          <button className="icon-btn surface" onClick={() => void reloadFromDrive()} aria-label="Reload from Drive" title="Reload from Drive">
-            <RefreshCw size={18} />
-          </button>
-        }
+        subtitle="Everything is stored on this device."
       />
-      {reloadMessage && (
-        <div className="callout" style={{ marginBottom: 16 }}>
-          {reloadMessage}
-        </div>
-      )}
 
-      <Group title="Storage">
+      <Group title="Storage" footer={backupMessage ?? undefined}>
         <Row
-          icon={<Cloud size={20} />}
-          label={isDrive ? 'Google Drive' : 'Demo mode'}
-          description={isDrive ? `Signed in as ${userName}` : 'Everything is stored in this browser only.'}
+          icon={<HardDrive size={20} />}
+          label="On this device"
+          description={`${usage ? `Using ${formatBytes(usage.used)}. ` : ''}Nothing is uploaded.${storageNote}`}
         />
-        {isDrive && rootUrl && (
-          <Row
-            icon={<FolderOpen size={20} />}
-            iconTone="neutral"
-            label={getRootFolderName()}
-            description="Open the folder in Google Drive"
-            href={rootUrl}
-            external
-            trailing={<ExternalLink size={16} />}
-          />
+        {local && (
+          <>
+            <Row
+              icon={<Download size={20} />}
+              iconTone="neutral"
+              label="Back up"
+              description="Save all checklists, sessions, setups and photos to one file."
+              onClick={() => void backUp()}
+              chevron
+            />
+            <Row
+              icon={<Upload size={20} />}
+              iconTone="neutral"
+              label="Restore from backup"
+              description="Replaces the data on this device."
+              onClick={() => restoreInput.current?.click()}
+              chevron
+            />
+            <input
+              ref={restoreInput}
+              type="file"
+              accept="application/json,.json"
+              hidden
+              onChange={(e) => {
+                void pickRestore(e.target.files?.[0]);
+                e.target.value = '';
+              }}
+            />
+          </>
         )}
-        <Row icon={<LogOut size={20} />} iconTone="danger" label="Sign out" danger onClick={disconnect} />
       </Group>
 
       {canShowInstallGuide() && (
@@ -127,7 +170,7 @@ export function SettingsPage() {
         </Group>
       )}
 
-      <Group title="Diver" footer="Recorded on every session. Leave empty to use your Google account name.">
+      <Group title="Diver" footer="Recorded on every session.">
         <div className="row-block">
           <label className="field">
             <span className="inline-icon">
@@ -135,7 +178,7 @@ export function SettingsPage() {
             </span>
             <input
               value={diverInput}
-              placeholder={userName || 'Your name'}
+              placeholder="Your name"
               onChange={(e) => setDiverInput(e.target.value)}
               onBlur={() => diverInput !== settings.diverName && void updateSettings({ diverName: diverInput.trim() })}
             />
@@ -188,7 +231,7 @@ export function SettingsPage() {
           icon={<Trash2 size={20} />}
           iconTone="danger"
           label="Remove all previous checklists"
-          description={historyMessage ?? 'Moves session files to the Drive trash.'}
+          description={historyMessage ?? 'Deletes every saved session and its photos.'}
           danger
           onClick={() => setShowDeleteHistory(true)}
         />
@@ -199,7 +242,7 @@ export function SettingsPage() {
           icon={<Info size={20} />}
           iconTone="neutral"
           label="CCR Checklist"
-          description={`Version ${APP_VERSION} (web). Your checklists, settings and history are readable files in your own Google Drive.`}
+          description={`Version ${APP_VERSION} (web). Your checklists, settings and history stay on this device.`}
         />
         <Row
           icon={<Waves size={20} />}
@@ -227,6 +270,29 @@ export function SettingsPage() {
         </Modal>
       )}
 
+      {restore && (
+        <Modal
+          title="Restore this backup?"
+          onClose={() => !restoring && setRestore(null)}
+          footer={
+            <>
+              <button className="btn" disabled={restoring} onClick={() => setRestore(null)}>
+                Cancel
+              </button>
+              <button className="btn danger-solid" disabled={restoring} onClick={() => void doRestore()}>
+                {restoring ? 'Restoring…' : 'Replace my data'}
+              </button>
+            </>
+          }
+        >
+          <p>
+            Backup from {new Date(restore.exportedAt).toLocaleString()} with {restore.files.length} file
+            {restore.files.length === 1 ? '' : 's'}.
+          </p>
+          <p>Everything now on this device is replaced by the backup. Make a backup first if you want to keep it.</p>
+        </Modal>
+      )}
+
       {showDeleteHistory && (
         <Modal
           title="Delete all previous checklists?"
@@ -243,8 +309,8 @@ export function SettingsPage() {
           }
         >
           <p>
-            This will remove all saved checklist history, including any in-progress checklists shown in history. The
-            files are moved to the Google Drive trash.
+            This will remove all saved checklist history, including any in-progress checklists shown in history. This
+            cannot be undone.
           </p>
         </Modal>
       )}

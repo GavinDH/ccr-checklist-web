@@ -123,7 +123,7 @@ export function SetupPage({ id }: { id: string }) {
   };
 
   const remove = async () => {
-    if (!confirm(`Move "${setup.name}" and its history to the Drive trash?`)) return;
+    if (!confirm(`Move "${setup.name}" and its history? This cannot be undone.`)) return;
     try {
       await store.deleteSetup(setup.id);
       navigate({ name: 'setups' }, { replace: true });

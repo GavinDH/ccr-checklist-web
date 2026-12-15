@@ -2,7 +2,7 @@
  * Dive setups: one page per unique gear configuration, with where the lead
  * sits, how much there is, and a history of every lead change and every
  * "was I balanced?" evaluation. Stored as one readable Markdown file per setup
- * in the Setups folder of the user's Drive.
+ * in the Setups folder.
  */
 
 import { DATA_MARKER, formatDateTime } from './sessionFile';
@@ -115,7 +115,7 @@ export type SetupHistoryEntry =
     };
 
 export interface DiveSetup {
-  /** File id in Drive (not stored in the file itself). */
+  /** Storage id (not stored in the file itself). */
   id: string;
   version: 1;
   name: string;

@@ -130,7 +130,7 @@ export function SetupEditPage({ id, from }: { id: string | null; from?: string }
       <PageHeader
         back={id ? href({ name: 'setup', id }) : href({ name: 'setups' })}
         title={id ? 'Edit setup' : 'New setup'}
-        subtitle="One page per unique configuration. Saved as a readable file in the Setups folder of your Drive."
+        subtitle="One page per unique configuration. Saved on this device."
       />
 
       <Group title="Name">

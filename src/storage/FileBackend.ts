@@ -17,11 +17,13 @@ export interface FileUpdate {
 }
 
 /**
- * Minimal file-system abstraction. Implemented by Google Drive (the real
- * backend) and by localStorage (demo mode, no Google account needed).
+ * Minimal file-system abstraction: the app keeps readable files (Markdown,
+ * JSON, photos) in a few folders. Implemented on this device (IndexedDB) and
+ * in memory for tests; a cloud backend (the app once used Google Drive, see
+ * commit a9c9aa6) can implement it again.
  */
 export interface FileBackend {
-  readonly kind: 'drive' | 'demo';
+  readonly kind: 'local' | 'memory';
   /** Makes sure the root folder and its sub-folders exist. */
   init(): Promise<void>;
   listFiles(folder: FolderKey): Promise<FileInfo[]>;
@@ -39,8 +41,4 @@ export interface FileBackend {
   createBinaryFile(folder: FolderKey, name: string, data: Blob, mimeType: string): Promise<FileInfo>;
   readBlob(id: string): Promise<Blob>;
   trashFile(id: string): Promise<void>;
-  /** Link that opens a folder in the Drive web UI (null in demo mode). */
-  folderUrl(folder: FolderKey): string | null;
-  /** Information about the signed-in user. */
-  userName(): Promise<string>;
 }

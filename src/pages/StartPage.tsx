@@ -88,7 +88,7 @@ export function StartPage() {
       </section>
 
       <p className="muted small" style={{ padding: '0 6px' }}>
-        Diver: <strong>{diver || '—'}</strong>. The session is saved to Drive as soon as it begins.
+        Diver: <strong>{diver || '—'}</strong>. The session is saved as soon as it begins.
       </p>
 
       <div className="footer-action">

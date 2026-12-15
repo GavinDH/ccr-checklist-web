@@ -70,7 +70,7 @@ export function toBlob(canvas: HTMLCanvasElement, type: string, quality?: number
   );
 }
 
-/** Shrinks a camera photo to a sensible size for Drive (JPEG, longest side `maxSize`). */
+/** Shrinks a camera photo to a sensible size for storage (JPEG, longest side `maxSize`). */
 export async function compressImage(file: Blob, maxSize = 1600, quality = 0.82): Promise<Blob> {
   const img = await loadImage(file);
   try {
@@ -296,7 +296,7 @@ export async function prepareForOcr(file: Blob, width = 2000): Promise<HTMLCanva
   }
 }
 
-/** Encodes a canvas (e.g. a camera frame) as a JPEG for Drive. */
+/** Encodes a canvas (e.g. a camera frame) as a JPEG for storage. */
 export function canvasToJpeg(canvas: HTMLCanvasElement, quality = 0.82): Promise<Blob> {
   return toBlob(canvas, 'image/jpeg', quality);
 }

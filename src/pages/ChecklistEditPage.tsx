@@ -41,11 +41,11 @@ function itemKind(item: ChecklistItemDefinition): ItemKind {
 
 /**
  * Checklist editor — the web counterpart of the native "Checklist Admin".
- * Saves the definition as JSON into the Checklists folder of the user's Drive.
+ * Saves the definition as JSON on this device.
  */
 export function ChecklistEditPage({ fileId }: { fileId: string | null }) {
-  const { store, userName, reportError, settings, updateSettings } = useApp();
-  const [draft, setDraft] = useState<ChecklistDefinition | null>(fileId ? null : createEmptyChecklist(userName));
+  const { store, reportError, settings, updateSettings } = useApp();
+  const [draft, setDraft] = useState<ChecklistDefinition | null>(fileId ? null : createEmptyChecklist(settings.diverName));
   const [selected, setSelected] = useState(0);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [saving, setSaving] = useState(false);
@@ -60,7 +60,7 @@ export function ChecklistEditPage({ fileId }: { fileId: string | null }) {
       .listChecklists()
       .then((files) => {
         const file = files.find((f) => f.id === fileId);
-        if (!file?.checklist) throw new Error(file?.error ?? 'Checklist not found. It may have been moved or deleted in Drive.');
+        if (!file?.checklist) throw new Error(file?.error ?? 'Checklist not found. It may have been deleted.');
         if (!cancelled) {
           setDraft(file.checklist);
           setOriginalId(file.checklist.id);
@@ -144,7 +144,7 @@ export function ChecklistEditPage({ fileId }: { fileId: string | null }) {
       setDraft(content);
       setOriginalId(content.id);
       if (jsonMode) setJsonText(serializeChecklist(content));
-      setMessage({ ok: true, text: `Checklist saved to Drive as ${content.id}.json.` });
+      setMessage({ ok: true, text: `Checklist saved.` });
       if (!fileId) navigate({ name: 'checklist-edit', fileId: savedId }, { replace: true });
     } catch (e) {
       setMessage({ ok: false, text: (e as Error).message });
@@ -161,7 +161,7 @@ export function ChecklistEditPage({ fileId }: { fileId: string | null }) {
       <PageHeader
         back={href({ name: 'checklists' })}
         title={fileId ? 'Edit checklist' : 'New checklist'}
-        subtitle="Saved as a JSON file in the Checklists folder of your Drive."
+        subtitle="Saved on this device."
         actions={
           <button className="btn sm surface" onClick={toggleJson}>
             {jsonMode ? <ListChecks size={16} /> : <Code size={16} />} {jsonMode ? 'Form' : 'JSON'}
@@ -277,7 +277,7 @@ export function ChecklistEditPage({ fileId }: { fileId: string | null }) {
 
       <div className="footer-action">
         <button className="btn primary lg block" disabled={saving} onClick={() => void save()}>
-          <Save size={20} /> {saving ? 'Saving…' : 'Save to Drive'}
+          <Save size={20} /> {saving ? 'Saving…' : 'Save'}
         </button>
       </div>
     </>

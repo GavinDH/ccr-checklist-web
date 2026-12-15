@@ -84,7 +84,7 @@ export type ChecklistItemCompletion = {
   notes: string | null;
 };
 
-/** A photo stored in the Photos folder in Drive, linked to one checklist item. */
+/** A photo stored in the Photos folder, linked to one checklist item. */
 export type PhotoRef = {
   fileId: string;
   fileName: string;
@@ -102,7 +102,7 @@ export type PhotoRef = {
 export type ChecklistSession = {
   /** Data format version. */
   format: 1;
-  /** Storage id (Drive file id). Empty until first saved. */
+  /** Storage id. Empty until first saved. */
   id: string;
   checklistId: string;
   checklistName: string;
@@ -122,7 +122,7 @@ export type ChecklistSession = {
   photos?: Record<string, PhotoRef[]>;
 };
 
-/** Lightweight info for history lists, read from Drive file metadata only. */
+/** Lightweight info for history lists, read from file metadata only. */
 export type SessionSummary = {
   id: string;
   fileName: string;
@@ -147,7 +147,7 @@ export type ChecklistFile = {
 
 export type ThemePreference = 'dark' | 'light';
 
-/** Contents of settings.json in the root Drive folder. */
+/** Contents of settings.json in the root folder. */
 export type AppSettings = {
   /**
    * Ids of the checklists ("rebreathers") the user switched off. Every other
@@ -157,7 +157,7 @@ export type AppSettings = {
   /** Linearity warning threshold in percent (1–25, default 5). */
   cellDeviationThreshold: number;
   theme: ThemePreference;
-  /** Name recorded on sessions; empty = Google account name. */
+  /** Name recorded on sessions; may be empty. */
   diverName: string;
 };
 

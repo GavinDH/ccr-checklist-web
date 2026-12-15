@@ -17,7 +17,7 @@ import {
   type SetupConfig,
 } from '../lib/setups';
 import { ChecklistStore, DuplicateSetupError } from '../storage/ChecklistStore';
-import { DemoBackend } from '../storage/DemoBackend';
+import { MemoryBackend } from '../storage/MemoryBackend';
 
 function memoryStorage() {
   const data = new Map<string, string>();
@@ -96,7 +96,7 @@ describe('setups', () => {
   });
 
   it('keeps one page per configuration and name', async () => {
-    const store = new ChecklistStore(new DemoBackend(memoryStorage()));
+    const store = new ChecklistStore(new MemoryBackend(memoryStorage()));
     await store.init();
     const first = await store.saveSetup(newSetup('Sidemount dry', sidemountConfig(), startLead));
     expect(first.id).toBeTruthy();

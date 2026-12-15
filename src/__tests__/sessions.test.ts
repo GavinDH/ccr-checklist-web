@@ -63,7 +63,7 @@ describe('sessions', () => {
     expect(parseSession(md, 'other')).toEqual({ ...s, id: 'other' });
   });
 
-  it('keeps Drive metadata within limits and derives summaries', () => {
+  it('keeps file metadata within limits and derives summaries', () => {
     const s = { ...start(), checklistName: '✅'.repeat(80) };
     const props = sessionMetadata(s);
     for (const [k, v] of Object.entries(props)) expect(new TextEncoder().encode(k + v).length).toBeLessThanOrEqual(124);

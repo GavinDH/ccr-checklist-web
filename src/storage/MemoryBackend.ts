@@ -5,14 +5,11 @@ interface StoredFile extends FileInfo {
   content: string;
 }
 
-const KEY = 'ccr-demo-files';
+const KEY = 'ccr-memory-files';
 
-/**
- * Stores everything in the browser's localStorage. Used for the "Try without
- * Google" demo mode and in tests; nothing leaves the browser.
- */
-export class DemoBackend implements FileBackend {
-  readonly kind = 'demo' as const;
+/** Keeps files in a Storage-like object (tests use an in-memory one). */
+export class MemoryBackend implements FileBackend {
+  readonly kind = 'memory' as const;
   private readonly storage: Pick<Storage, 'getItem' | 'setItem'>;
 
   constructor(storage: Pick<Storage, 'getItem' | 'setItem'> = window.localStorage) {
@@ -33,7 +30,7 @@ export class DemoBackend implements FileBackend {
     } catch (e) {
       if (e instanceof Error && /quota/i.test(`${e.name} ${e.message}`)) {
         throw new Error(
-          'Demo storage in this browser is full (photos take a lot of space). Delete old demo sessions, or sign in with Google Drive.',
+          'Storage is full.',
         );
       }
       throw e;
@@ -74,7 +71,7 @@ export class DemoBackend implements FileBackend {
     appProperties?: Record<string, string>,
   ): Promise<FileInfo> {
     const file: StoredFile = {
-      id: `demo-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
+      id: `mem-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
       name,
       mimeType,
       modifiedTime: new Date().toISOString(),
@@ -98,7 +95,7 @@ export class DemoBackend implements FileBackend {
     return this.info(f);
   }
 
-  /** Binary files are kept as base64 text in demo mode. */
+  /** Binary files are kept as base64 text. */
   async createBinaryFile(folder: FolderKey, name: string, data: Blob, mimeType: string): Promise<FileInfo> {
     const bytes = new Uint8Array(await data.arrayBuffer());
     let binary = '';
@@ -119,16 +116,4 @@ export class DemoBackend implements FileBackend {
     this.save(this.load().filter((f) => f.id !== id));
   }
 
-  folderUrl(): string | null {
-    return null;
-  }
-
-  async userName(): Promise<string> {
-    return 'Demo user';
-  }
-
-  /** Raw content, so demo users can see what would be written to Drive. */
-  rawContent(id: string): string | null {
-    return this.load().find((f) => f.id === id)?.content ?? null;
-  }
 }

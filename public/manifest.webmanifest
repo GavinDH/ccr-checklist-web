@@ -1,7 +1,7 @@
 {
   "name": "CCR Checklist",
   "short_name": "CCR Checklist",
-  "description": "Timestamped CCR rebreather pre-dive checklists, saved to your Google Drive.",
+  "description": "Timestamped CCR rebreather pre-dive checklists, stored on your device.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

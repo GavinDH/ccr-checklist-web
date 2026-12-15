@@ -6,7 +6,7 @@ import type { PhotoRef } from '../lib/types';
 
 const urlCache = new Map<string, Promise<string>>();
 
-/** Object URL for a photo stored in Drive (downloaded once per page load). */
+/** Object URL for a stored photo (read once per page load). */
 function usePhotoUrl(fileId: string): { url: string | null; failed: boolean } {
   const { store } = useApp();
   const [state, setState] = useState<{ url: string | null; failed: boolean }>({ url: null, failed: false });
@@ -29,7 +29,7 @@ function usePhotoUrl(fileId: string): { url: string | null; failed: boolean } {
   return state;
 }
 
-/** Shows a just-taken photo straight away, before it is downloaded back from Drive. */
+/** Shows a just-taken photo straight away, before it is read back from storage. */
 export function primePhotoUrl(fileId: string, blob: Blob) {
   urlCache.set(fileId, Promise.resolve(URL.createObjectURL(blob)));
 }

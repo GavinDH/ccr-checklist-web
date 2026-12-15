@@ -1,7 +1,7 @@
 import { isChecklistEnabled } from '../lib/settings';
 import { useRef, useState } from 'react';
 import { useApp } from '../AppContext';
-import { FileWarning, FolderOpen, ListChecks, Pencil, Plus, RefreshCw, Trash2, TriangleAlert, Upload } from 'lucide-react';
+import { FileWarning, ListChecks, Pencil, Plus, RefreshCw, Trash2, TriangleAlert, Upload } from 'lucide-react';
 import { EmptyState, Loading, PageHeader, Toggle } from '../components/ui';
 import { useLoad } from '../hooks';
 import { parseChecklistJson } from '../lib/checklists';
@@ -10,15 +10,12 @@ import { href } from '../router';
 
 /**
  * Mirrors the native Checklists tab ("Available CCR checklists" with an enable
- * switch per rebreather). Checklists come from the Checklists folder in Drive,
- * so every user can add, import, edit and delete their own. With the
- * `drive.file` scope the app only sees files it created, so files from the
- * user's computer come in through the Import button.
+ * switch per rebreather). Checklists are stored on this device, so every
+ * user can add, import, edit and delete their own.
  */
 export function ChecklistsPage({ message }: { message?: string }) {
   const { store, settings, updateSettings, reportError } = useApp();
   const { data: files, loading, reload } = useLoad(() => store.listChecklists(), [store]);
-  const folderUrl = store.backend.folderUrl('checklists');
   const enabled = { has: (id: string) => isChecklistEnabled(settings, id) };
   const fileInput = useRef<HTMLInputElement>(null);
   const [importMessage, setImportMessage] = useState<{ ok: boolean; text: string } | null>(null);
@@ -54,7 +51,7 @@ export function ChecklistsPage({ message }: { message?: string }) {
   };
 
   const remove = async (fileId: string, name: string, checklistId?: string) => {
-    if (!confirm(`Move "${name}" to the Google Drive trash? Past sessions keep their own copy of the checklist.`)) return;
+    if (!confirm(`Move "${name}" ? Past sessions keep their own copy of the checklist.`)) return;
     try {
       await store.deleteChecklist(fileId);
       // Forget a deleted checklist's switch, so a new one with the same id starts enabled.
@@ -74,18 +71,6 @@ export function ChecklistsPage({ message }: { message?: string }) {
         subtitle="Turn on the rebreather checklist you intend to use."
         actions={
           <>
-            {folderUrl && (
-              <a
-                className="icon-btn surface"
-                href={folderUrl}
-                target="_blank"
-                rel="noreferrer"
-                aria-label="Open checklists folder in Drive"
-                title="Checklists folder"
-              >
-                <FolderOpen size={18} />
-              </a>
-            )}
             <button className="icon-btn surface" onClick={() => void reload()} aria-label="Refresh" title="Refresh">
               <RefreshCw size={18} />
             </button>
@@ -163,11 +148,6 @@ export function ChecklistsPage({ message }: { message?: string }) {
                           <Pencil size={15} /> Edit
                         </a>
                       )}
-                      {!c && file.webViewLink && (
-                        <a className="btn sm ghost" href={file.webViewLink} target="_blank" rel="noreferrer">
-                          Open in Drive
-                        </a>
-                      )}
                       <button
                         className="icon-btn"
                         style={{ background: 'transparent', color: 'var(--danger-text)' }}
@@ -183,8 +163,8 @@ export function ChecklistsPage({ message }: { message?: string }) {
               })}
             </div>
             <p className="group-footer">
-              Checklists are JSON files in the <strong>Checklists</strong> folder of your Drive. The app can only see
-              files it created, so add files from your computer with <em>Import JSON</em>.
+              Checklists are stored as JSON on this device. Add a checklist file from elsewhere with{' '}
+              <em>Import JSON</em>.
             </p>
           </section>
         )}

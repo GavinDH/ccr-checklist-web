@@ -4,7 +4,7 @@ import { DEFAULT_CHECKLISTS } from '../lib/checklists';
 import { completeItem, newSession } from '../lib/sessions';
 import { DEFAULT_SETTINGS } from '../lib/types';
 import { ChecklistStore } from '../storage/ChecklistStore';
-import { DemoBackend } from '../storage/DemoBackend';
+import { MemoryBackend } from '../storage/MemoryBackend';
 
 function memoryStorage() {
   const data = new Map<string, string>();
@@ -13,11 +13,11 @@ function memoryStorage() {
 
 describe('ChecklistStore', () => {
   it('bootstraps the folder and records a session end to end', async () => {
-    const backend = new DemoBackend(memoryStorage());
+    const backend = new MemoryBackend(memoryStorage());
     const store = new ChecklistStore(backend);
     await store.init();
 
-    expect((await backend.listFiles('root')).map((f) => f.name).sort()).toEqual(['README.md', 'settings.json']);
+    expect((await backend.listFiles('root')).map((f) => f.name).sort()).toEqual(['settings.json']);
     expect((await store.loadSettings()).settings).toEqual(DEFAULT_SETTINGS);
 
     const [file] = await store.listChecklists();
@@ -43,16 +43,16 @@ describe('ChecklistStore', () => {
 
   it('does not re-create the default checklist after it was deleted', async () => {
     const storage = memoryStorage();
-    const store = new ChecklistStore(new DemoBackend(storage));
+    const store = new ChecklistStore(new MemoryBackend(storage));
     await store.init();
     const [file] = await store.listChecklists();
     await store.deleteChecklist(file.id);
-    await new ChecklistStore(new DemoBackend(storage)).init();
+    await new ChecklistStore(new MemoryBackend(storage)).init();
     expect(await store.listChecklists()).toHaveLength(0);
   });
 
   it('saves checklists, refuses duplicate ids and reports broken files', async () => {
-    const backend = new DemoBackend(memoryStorage());
+    const backend = new MemoryBackend(memoryStorage());
     const store = new ChecklistStore(backend);
     await store.init();
     const mine = { ...DEFAULT_CHECKLISTS[0], id: 'mine', name: 'Mine' };
@@ -66,7 +66,7 @@ describe('ChecklistStore', () => {
   });
 
   it('persists settings', async () => {
-    const store = new ChecklistStore(new DemoBackend(memoryStorage()));
+    const store = new ChecklistStore(new MemoryBackend(memoryStorage()));
     await store.init();
     await store.saveSettings({ ...DEFAULT_SETTINGS, disabledChecklists: ['kiss-sidewinder-pre-dive'], cellDeviationThreshold: 8 });
     expect((await store.loadSettings()).settings).toMatchObject({
@@ -76,7 +76,7 @@ describe('ChecklistStore', () => {
   });
 
   it('enables every checklist by default', async () => {
-    const store = new ChecklistStore(new DemoBackend(memoryStorage()));
+    const store = new ChecklistStore(new MemoryBackend(memoryStorage()));
     await store.init();
     const { settings } = await store.loadSettings();
     const ids = (await store.listChecklists()).map((f) => f.checklist!.id);
@@ -85,7 +85,7 @@ describe('ChecklistStore', () => {
   });
 
   it('turns an older list of enabled checklists into switched-off ones', async () => {
-    const backend = new DemoBackend(memoryStorage());
+    const backend = new MemoryBackend(memoryStorage());
     const store = new ChecklistStore(backend);
     await store.init();
     const kiss = (await store.listChecklists())[0].checklist!;

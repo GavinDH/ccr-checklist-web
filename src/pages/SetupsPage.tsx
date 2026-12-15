@@ -1,4 +1,4 @@
-import { FileWarning, FolderOpen, Plus, RefreshCw, Weight, Wrench } from 'lucide-react';
+import { FileWarning, Plus, RefreshCw, Weight, Wrench } from 'lucide-react';
 import { SetupStatusPill } from '../components/setup';
 import { EmptyState, Group, Loading, PageHeader } from '../components/ui';
 import { useApp } from '../AppContext';
@@ -14,7 +14,6 @@ import { href } from '../router';
 export function SetupsPage() {
   const { store } = useApp();
   const { data: setups, loading, reload } = useLoad(() => store.listSetups(), [store]);
-  const folderUrl = store.backend.folderUrl('setups');
 
   const balanced = setups?.filter((s) => !s.error && s.status === 'balanced') ?? [];
   const tuning = setups?.filter((s) => s.error || s.status !== 'balanced') ?? [];
@@ -26,18 +25,6 @@ export function SetupsPage() {
         subtitle="Lead and trim for every gear configuration."
         actions={
           <>
-            {folderUrl && (
-              <a
-                className="icon-btn surface"
-                href={folderUrl}
-                target="_blank"
-                rel="noreferrer"
-                aria-label="Open setups folder in Drive"
-                title="Setups folder"
-              >
-                <FolderOpen size={18} />
-              </a>
-            )}
             <button className="icon-btn surface" onClick={() => void reload()} aria-label="Refresh" title="Refresh">
               <RefreshCw size={18} />
             </button>

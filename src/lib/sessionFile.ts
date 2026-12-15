@@ -4,7 +4,7 @@ import type { ChecklistItemDefinition, ChecklistSession, ChecklistSessionStatus,
 
 /*
  * A session is stored as ONE Markdown file in the Sessions folder. The top is
- * written for people (readable directly in Google Drive, without the app); the
+ * written for people (readable as a plain Markdown file, without the app); the
  * app's own data lives in a fenced JSON block at the end.
  */
 
@@ -167,7 +167,7 @@ export function cutBytes(text: string, maxBytes: number): string {
   return out;
 }
 
-/** Drive appProperties so history lists don't need to download every file. */
+/** File properties so history lists don't need to download every file. */
 export function sessionMetadata(session: ChecklistSession): Record<string, string> {
   const props: Record<string, string> = {
     ccrType: 'session',
@@ -180,7 +180,8 @@ export function sessionMetadata(session: ChecklistSession): Record<string, strin
     completedAt: session.completedAt ?? '',
     progress: progressText(session),
   };
-  // Drive limits each property to 124 bytes (key + value, UTF-8).
+  // Kept within Google Drive's limit of 124 bytes per property (key + value,
+  // UTF-8), so a Drive backend can come back.
   for (const key of Object.keys(props)) props[key] = cutBytes(props[key], 120 - key.length);
   return props;
 }

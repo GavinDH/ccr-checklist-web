@@ -6,7 +6,7 @@ import { parseSession, serializeSession } from '../lib/sessionFile';
 import { addPhoto, completeItem, newSession, photoPairSeconds, removePhoto } from '../lib/sessions';
 import type { PhotoRef } from '../lib/types';
 import { ChecklistStore } from '../storage/ChecklistStore';
-import { DemoBackend } from '../storage/DemoBackend';
+import { MemoryBackend } from '../storage/MemoryBackend';
 
 function memoryStorage() {
   const data = new Map<string, string>();
@@ -219,7 +219,7 @@ describe('photos in a session', () => {
   });
 
   it('stores photos as files and removes them with the session', async () => {
-    const backend = new DemoBackend(memoryStorage());
+    const backend = new MemoryBackend(memoryStorage());
     const store = new ChecklistStore(backend);
     await store.init();
     let session = await store.saveSession(newSession({ checklist, mode: 'guided', diver: 'Sam', cellDeviationThreshold: 5 }));

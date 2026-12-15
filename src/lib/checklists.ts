@@ -20,7 +20,7 @@ const asString = (v: unknown, fallback = ''): string => (typeof v === 'string' ?
 const asCellCount = (v: unknown): CellCount => (v === 4 || v === 5 ? v : 3);
 
 /**
- * Turns (possibly hand-edited) JSON from Drive into a valid checklist definition.
+ * Turns (possibly hand-edited) JSON into a valid checklist definition.
  * Unknown fields are dropped, missing ones get sensible defaults, and ids are made unique.
  * Throws with a readable message when the file can't be used.
  */
@@ -164,7 +164,7 @@ export function validateInput(input: ChecklistItemInput | undefined, value: stri
 
 // ---------------------------------------------------------------------------
 // Default checklist, identical to the native app's bundled definition.
-// Written to the Drive "Checklists" folder the first time a user signs in.
+// Written to the "Checklists" folder the first time the app opens.
 // ---------------------------------------------------------------------------
 
 export const DEFAULT_CHECKLISTS: ChecklistDefinition[] = [

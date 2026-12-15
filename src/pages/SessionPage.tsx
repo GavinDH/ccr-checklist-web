@@ -63,7 +63,7 @@ import { href, navigate } from '../router';
 /**
  * Session screen — mirrors the native app's session/[id] screen:
  * guided mode shows one enforced step at a time, regular mode the full list.
- * Every confirmation is saved to the session file in Drive immediately.
+ * Every confirmation is saved to the session on this device immediately.
  */
 export function SessionPage({ id }: { id: string }) {
   const { store, reportError } = useApp();
@@ -95,7 +95,7 @@ export function SessionPage({ id }: { id: string }) {
     };
   }, [id, store, reportError]);
 
-  /** Shows the change immediately, then writes it to Drive. */
+  /** Shows the change immediately, then saves it. */
   const persist = useCallback(
     async (next: ChecklistSession) => {
       setSession(next);
@@ -164,7 +164,7 @@ export function SessionPage({ id }: { id: string }) {
   };
 
   const handleRemovePhoto = async (item: ChecklistItemDefinition, fileId: string) => {
-    if (!confirm('Remove this photo? It is moved to the Drive trash.')) return;
+    if (!confirm('Delete this photo?')) return;
     await persist(removePhoto(latest.current ?? session, item.id, fileId));
     store.deletePhoto(fileId).catch(reportError);
   };
@@ -176,7 +176,7 @@ export function SessionPage({ id }: { id: string }) {
   };
 
   const handleDelete = async () => {
-    if (!confirm('Move this session file to the Google Drive trash?')) return;
+    if (!confirm('Delete this session? This cannot be undone.')) return;
     try {
       await store.deleteSession(session.id);
       navigate({ name: 'home' }, { replace: true });
@@ -233,7 +233,7 @@ export function SessionPage({ id }: { id: string }) {
         </div>
         <ProgressBar completed={completed} total={total} done={session.status === 'completed'} />
         <div className="hstack spread small">
-          <SaveState saving={saving} failed={saveFailed} demo={store.backend.kind === 'demo'} onRetry={retry} />
+          <SaveState saving={saving} failed={saveFailed} onRetry={retry} />
           {session.completedAt && (
             <span className="muted">Completed {formatDateTime(session.completedAt)}</span>
           )}
@@ -299,7 +299,7 @@ export function SessionPage({ id }: { id: string }) {
   );
 }
 
-function SaveState(props: { saving: boolean; failed: boolean; demo: boolean; onRetry(): void }) {
+function SaveState(props: { saving: boolean; failed: boolean; onRetry(): void }) {
   if (props.saving)
     return (
       <span className="save-state">
@@ -314,7 +314,7 @@ function SaveState(props: { saving: boolean; failed: boolean; demo: boolean; onR
     );
   return (
     <span className="save-state saved">
-      <Check size={14} strokeWidth={3} /> Saved{props.demo ? ' in this browser' : ' to Drive'}
+      <Check size={14} strokeWidth={3} /> Saved
     </span>
   );
 }

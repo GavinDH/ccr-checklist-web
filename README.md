@@ -5,8 +5,16 @@ built with **React + TypeScript** (Vite). It provides safety-focused,
 timestamped pre-dive checklists for closed-circuit rebreathers, including cell
 millivolt capture and a linearity worksheet.
 
-It has **no backend server**: the signed-in user's **Google Drive** replaces
-the native app's PHP/MySQL backend and on-device SQLite database.
+It has **no backend server and no account**: everything is stored **on your
+device**, in the browser's storage (IndexedDB), in place of the native app's
+PHP/MySQL backend and SQLite database. Nothing is uploaded. *Settings → Back
+up* saves everything to one file, and *Restore* reads it back (also on another
+device).
+
+> Earlier versions stored everything in Google Drive. The last of them is
+> commit [`a9c9aa6`](../../tree/a9c9aa63e75c7fa51033f6c1b078393955598aec) ("Scan: fix rejected readings
+> when most digits are 1s"), to bring back later; the storage layer (`FileBackend`) is kept, so a Drive backend can
+> be plugged in again.
 
 - **Checklist definitions** are JSON files in a `Checklists` folder (same
   format as the native app's `ChecklistDefinition`). Every user can create and
@@ -31,9 +39,9 @@ the native app's PHP/MySQL backend and on-device SQLite database.
   skip them.
 - **Settings** (enabled rebreathers, cell deviation threshold, theme, diver
   name) live in `settings.json`.
-- If the app is ever unavailable, you can open the files in Drive and read
-  every session: each check with its confirmation time, recorded millivolts,
-  linearity result and notes.
+- Every file keeps a readable format (Markdown or JSON), also inside a backup:
+  each session lists each check with its confirmation time, recorded
+  millivolts, linearity result and notes.
 
 The build output is a static site (`dist/`) that can be hosted anywhere.
 
@@ -43,38 +51,47 @@ The build output is a static site (`dist/`) that can be hosted anywhere.
 
 | Native app | Web app |
 | --- | --- |
-| **Home**: checklist history, *Start New CCR Checklist* | Same. History comes from the `Sessions` folder in Drive |
+| **Home**: checklist history, *Start New CCR Checklist* | Same. History comes from the stored sessions |
 | **Checklists**: enable the rebreather checklist you use | Same, except every checklist is enabled unless switched off (the switched-off ones are stored in `settings.json`); checklists can be added, imported, edited and deleted |
 | **Start**: pick rebreather + mode (*Guided*: one enforced step at a time; *Regular*: full checklist, any order) | Same |
-| **Session**: confirm each check (timestamped), cell mV in air / oxygen, linearity worksheet (`air mV / 0.21`, ±threshold warning, never blocking), auto-complete when all checks are done, *Mark Session Abandoned* | Same, plus optional notes and value inputs (`input` items), saved to Drive after every confirmation |
-| **Settings**: light/dark theme, cell deviation threshold (default 5%, 1–25), safety disclaimer, remove all previous checklists, app info | Same, plus diver name and Drive folder info |
+| **Session**: confirm each check (timestamped), cell mV in air / oxygen, linearity worksheet (`air mV / 0.21`, ±threshold warning, never blocking), auto-complete when all checks are done, *Mark Session Abandoned* | Same, plus optional notes and value inputs (`input` items), saved after every confirmation |
+| **Settings**: light/dark theme, cell deviation threshold (default 5%, 1–25), safety disclaimer, remove all previous checklists, app info | Same, plus diver name, storage use, back up and restore |
 | **Checklist Admin** (server-side, admin users only) | **Checklist editor** for every user: details, items, reorder, notes, calibration/linearity groups, value inputs, raw JSON mode |
-| Account sync, CCR requests from the backend | Replaced by Google sign-in + Drive (no server); backend-assigned CCR requests are not available |
+| Account sync, CCR requests from the backend | Not available: everything stays on the device (back up / restore to move it) |
 
 ## How it works
 
+The app keeps a small set of files, as if in a folder, in the browser's
+IndexedDB on the device (photos as JPEG bytes, everything else as text):
+
 ```
-Browser (this app)  ── OAuth token ──▶  Google Identity Services
-        │
-        └── Drive REST API v3 (fetch) ──▶  Google Drive
-                                            └── CCR Checklists/
-                                                ├── README.md        (explains the folder & formats)
-                                                ├── settings.json    (switched-off checklists, threshold, theme, diver)
-                                                ├── Checklists/
-                                                │   └── kiss-sidewinder-pre-dive.json
-                                                ├── Sessions/
-                                                │   ├── 2026-12-11 1430 - Kiss Sidewinder Protec - COMPLETED.md
-                                                │   └── 2026-12-12 0815 - Kiss Sidewinder Protec - ONGOING.md
-                                                ├── Setups/
-                                                │   └── Sidemount CCR drysuit.md
-                                                └── Photos/
-                                                    └── 2026-12-12 0815 - Kiss Sidewinder Protec - 8 Perform negative check on air - before 081702.jpg
+├── settings.json    (switched-off checklists, threshold, theme, diver)
+├── Checklists/
+│   └── kiss-sidewinder-pre-dive.json
+├── Sessions/
+│   ├── 2026-12-11 1430 - Kiss Sidewinder Protec - COMPLETED.md
+│   └── 2026-12-12 0815 - Kiss Sidewinder Protec - ONGOING.md
+├── Setups/
+│   └── Sidemount CCR drysuit.md
+└── Photos/
+    └── 2026-12-12 0815 - Kiss Sidewinder Protec - 8 Perform negative check on air - before 081702.jpg
 ```
 
-On first sign-in the app creates the folder (default name `CCR Checklists`, in
-the root of My Drive) with a README, default settings and the *Kiss Sidewinder
-Protec* checklist from the native app. Each user signs in with their own Google
-account and therefore has their own checklists and history.
+The first time it opens, the app writes default settings and the *Kiss
+Sidewinder Protec* checklist from the native app. The data belongs to that
+browser on that device: another phone, or another browser on the same phone,
+starts empty (use a backup to move it).
+
+**Keeping the data.** The app asks the browser to keep its storage
+(`navigator.storage.persist()`). Safari may clear the storage of a website
+that hasn't been opened for a few weeks, but not of an app added to the home
+screen, so on an iPhone put the app on the home screen and make a backup now
+and then. *Settings* shows how much space is used.
+
+**Backups** (*Settings → Back up*) are one JSON file,
+`ccr-checklist-backup-YYYY-MM-DD.json`, with every file in it (text as text,
+photos as base64). On an iPhone it is saved in the Files app. *Restore from
+backup* replaces everything on the device with the backup's files.
 
 ### Checklist format (`Checklists/*.json`)
 
@@ -117,9 +134,7 @@ account and therefore has their own checklists and history.
   can switch it on for any step in the checklist editor.
 - `input` (optional): `{ "type": "number" | "text" | "choice", "label", "unit", "options", "validationRules" }`.
   Validation rules (`min`, `max`, `range`, `regex`, `required`) produce warnings only.
-- Add a hand-written file with **Import** on the Checklists page. Files
-  uploaded straight into Drive aren't visible to the app (see the note on the
-  `drive.file` scope below).
+- Add a hand-written file with **Import** on the Checklists page.
 - The app tolerates hand-written files: missing ids are generated, and unknown
   fields are ignored. Broken files are listed with the error instead of crashing.
 
@@ -147,7 +162,7 @@ Each file contains:
 3. a JSON block at the end that the app uses to reopen the session. **Don't
    edit below the marker line.**
 
-Deleting a session from the app also moves its photos to the Drive trash.
+Deleting a session from the app also deletes its photos.
 
 ### Reading millivolts with the camera
 
@@ -222,49 +237,12 @@ linearity tables, notes and photos:
 - **PDF**: A4 pages, breaking between checks, ready to print or send.
 
 *Share* opens the phone's own share sheet (iPhone and Android: Messages,
-WhatsApp, Mail, Save to Files, AirDrop, …). Where the browser can't share
-files (most desktop browsers) the button downloads the file instead. The
+WhatsApp, Mail, Save to Files, AirDrop, …). On an iPhone, *Save to Photos*
+(image) opens the same sheet, where *Save Image* puts the picture in Photos (a
+download would land in Files); *Save to Files* (PDF) downloads the file. Where
+the browser can't share files (most desktop browsers) the button downloads the
+file instead. The
 report is drawn in the browser; nothing is uploaded.
-
----
-
-## Google Cloud setup (one time, about 10 minutes)
-
-The app needs an OAuth **Client ID**. It never needs a client secret.
-
-1. Open [Google Cloud Console](https://console.cloud.google.com/) and create a
-   project (or pick an existing one).
-2. **Enable the Google Drive API:** *APIs & Services → Library → Google Drive
-   API → Enable*.
-3. **Configure the OAuth consent screen** (*Google Auth Platform → Branding /
-   Audience / Data access*):
-   - User type: **External** (or *Internal* for a Google Workspace organisation).
-   - Add the scope `https://www.googleapis.com/auth/drive.file`.
-   - While the app is in *Testing*, add every Google account that will use it
-     under **Test users** (up to 100).
-4. **Create the client:** *Clients → Create client → Web application*.
-   - **Authorised JavaScript origins:** add every URL the app is served from,
-     e.g. `http://localhost:5173` for development and
-     `https://<user>.github.io` for GitHub Pages. Origins have no path.
-   - Redirect URIs are **not** needed (the popup token flow is used).
-5. Copy the Client ID (`…apps.googleusercontent.com`). Either:
-   - put it in `.env.local` as `VITE_GOOGLE_CLIENT_ID=…` before building, or
-   - paste it in the app's *Connection settings* on the sign-in page. It is
-     then stored in that browser only.
-
-> **About the `drive.file` scope.** The app can only access files it created
-> itself: its folder, `settings.json`, checklists and sessions. It never sees
-> the rest of your Drive. Google classes `drive.file` as non-sensitive, so it
-> needs no paid security assessment. While in *Testing* mode, sign-in is
-> limited to the listed test users; publishing to everyone only needs the free
-> brand verification.
->
-> The flip side: files you upload or create *directly* in Drive are invisible
-> to the app. Create checklists in the app's editor, or add a `.json` file with
-> the **Import** button on the Checklists page. Files the app created *can* be
-> edited directly in Drive, and the app picks up the changes. Signing in on
-> another device or browser with the same Google account and the same Client ID
-> gives access to the same files.
 
 ---
 
@@ -272,67 +250,58 @@ The app needs an OAuth **Client ID**. It never needs a client secret.
 
 ```bash
 npm install
-cp .env.example .env.local   # optional: add VITE_GOOGLE_CLIENT_ID
 npm run dev                  # http://localhost:5173
-npm test                     # unit tests (formats, store, Drive backend against a fake Drive API)
+npm test                     # unit tests (formats, store, local storage against a fake IndexedDB)
 npm run build                # static site in dist/
 npm run preview              # serve the production build
 ```
-
-**Demo mode:** the sign-in page has a *Try the demo* link that runs the whole
-app with storage in `localStorage`, with no Google account needed.
 
 ### Project layout
 
 ```
 src/
-  auth/googleAuth.ts        Google Identity Services token flow (browser only)
   storage/
     FileBackend.ts          minimal file-system interface
-    DriveBackend.ts         Google Drive REST v3 implementation
-    DemoBackend.ts          localStorage implementation (demo mode / tests)
+    LocalBackend.ts         IndexedDB implementation (on the device), backup export / restore
+    MemoryBackend.ts        in-memory implementation (tests)
     ChecklistStore.ts       app logic: folders, settings, checklists, sessions
-    starterContent.ts       README written into the Drive folder
   lib/
     types.ts                domain model (ported from the native app)
     checklists.ts           checklist JSON validation, input validation, default Kiss Sidewinder checklist
     cellCalibration.ts      millivolt parsing + linearity math (ported from the native app)
     sessions.ts             session lifecycle: complete item, auto-complete, abandon, linked calibration values
-    sessionFile.ts          session ⇄ human-readable Markdown file, file names, Drive metadata
+    sessionFile.ts          session ⇄ human-readable Markdown file, file names, file metadata
     ocr.ts                  tesseract.js engine (queued), number picking per phase
     scan.ts                 live scanning: shapes, rows, decimal points, per-number reading, per-cell voting
     image.ts                photo compression, black/white preparation, splitting a line into numbers
     settings.ts             settings.json parsing with defaults
     report.ts               session report drawn on a canvas (one image, or cut into A4 pages)
     pdf.ts                  minimal PDF writer (one JPEG per A4 page)
-  pages/                    Landing, Home, Checklists, Checklist editor, Start, Session, Settings
+    backup.ts               backup file format and checks
+  pages/                    Home, Checklists, Checklist editor, Start, Session, Settings
 ```
 
 ## Deployment
 
-The app is a static site. Any host works. Remember to add the host's origin
-to the OAuth client's **Authorised JavaScript origins**.
+The app is a static site. Any host works.
 
-- **GitHub Pages:** enable *Settings → Pages → Source: GitHub Actions*,
-  and optionally add a repository *variable* `GOOGLE_CLIENT_ID`. The **Deploy
+- **GitHub Pages:** enable *Settings → Pages → Source: GitHub Actions*. The **Deploy
   to GitHub Pages** workflow then publishes the app on every push to `main`;
   you can also run it by hand from the Actions tab. (Pages on a private
   repository needs a paid GitHub plan.)
 - **Netlify / Cloudflare Pages / Vercel:** build command `npm run build`,
-  output directory `dist`, environment variable `VITE_GOOGLE_CLIENT_ID`.
+  output directory `dist`.
 - **Anything else:** upload the contents of `dist/`. Asset paths are relative
   and routing uses `#/…` URLs, so no rewrite rules are needed.
 
 ## Notes & limitations
 
-- Access tokens from Google last about an hour. When one expires the app asks
-  you to reconnect. Unsaved changes stay on the page and are saved afterwards.
-- The app works with one folder in the root of *My Drive*, found by name. Use
-  a different folder name (sign-in page → *Connection settings*) to keep
-  separate sets of checklists.
-- The app needs an internet connection to reach Drive. Unlike the native app,
-  it has no offline mode. If a save fails, the session stays on screen and can
-  be saved again with *retry*.
+- Data is stored per browser and per site address: the home-screen app and
+  Safari on the same iPhone share it, but a different browser does not.
+- The app needs an internet connection only to load; once loaded, checklists
+  are saved on the device. It has no offline mode yet (no service worker), so
+  open it once while online.
+- Private browsing can block or wipe the storage.
 
 ## Safety
 

@@ -200,7 +200,7 @@ function calibrationRows(value: CellCalibrationValue, cellCount: number) {
 
 const ROLE_TEXT: Record<PhotoRef['role'], string> = { screen: 'Screen', before: 'Before', after: 'After' };
 
-/** Loaded photos, by Drive file id (missing when a photo could not be loaded). */
+/** Loaded photos, by storage id (missing when a photo could not be loaded). */
 export type ReportPhotos = Map<string, ImageBitmap>;
 
 function itemBlock(l: Layout, session: ChecklistSession, item: ChecklistItemDefinition, index: number, photos: ReportPhotos) {

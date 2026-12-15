@@ -1,4 +1,4 @@
-import { Calendar, ChevronRight, ClipboardList, FolderOpen, Play, RefreshCw, User } from 'lucide-react';
+import { Calendar, ChevronRight, ClipboardList, Play, RefreshCw, User } from 'lucide-react';
 import { useApp } from '../AppContext';
 import { EmptyState, Group, Loading, PageHeader, StatusPill } from '../components/ui';
 import { useLoad } from '../hooks';
@@ -10,7 +10,6 @@ import { href, navigate } from '../router';
 export function HomePage() {
   const { store } = useApp();
   const { data: sessions, loading, reload } = useLoad(() => store.listSessions(), [store]);
-  const sessionsUrl = store.backend.folderUrl('sessions');
 
   // The start page sends the diver to Checklists when none is enabled.
   const handleStart = () => navigate({ name: 'start' });
@@ -25,18 +24,6 @@ export function HomePage() {
         subtitle="Your timestamped pre-dive checks."
         actions={
           <>
-            {sessionsUrl && (
-              <a
-                className="icon-btn surface"
-                href={sessionsUrl}
-                target="_blank"
-                rel="noreferrer"
-                aria-label="Open sessions folder in Drive"
-                title="Sessions folder"
-              >
-                <FolderOpen size={18} />
-              </a>
-            )}
             <button className="icon-btn surface" onClick={() => void reload()} aria-label="Refresh" title="Refresh">
               <RefreshCw size={18} />
             </button>

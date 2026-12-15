@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { Download, FileText, Image as ImageIcon, Share } from 'lucide-react';
+import { Download, FileText, Image as ImageIcon, Images, Share } from 'lucide-react';
 import { useApp } from '../AppContext';
+import { downloadFile, isIOS } from '../lib/download';
 import { toBlob } from '../lib/image';
 import { jpegPagesToPdf } from '../lib/pdf';
 import { loadReportPhotos, paginate, renderReport, type ReportPhotos } from '../lib/report';
@@ -41,6 +42,8 @@ export async function buildShareFile(session: ChecklistSession, format: Format, 
 /**
  * Share a session as a PDF or an image through the phone's own share sheet
  * (iPhone and Android), or download it where sharing files isn't supported.
+ * On iPhone an image is saved to Photos through the share sheet ("Save
+ * Image"); a download would land in the Files app instead.
  * The file is prepared first, so tapping Share opens the sheet straight away
  * (Safari only allows that directly after a tap).
  */
@@ -83,18 +86,12 @@ export function ShareSheet(props: { session: ChecklistSession; onClose(): void }
   };
 
   const download = () => {
-    if (!prepared) return;
-    const url = URL.createObjectURL(prepared.file);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = prepared.file.name;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    if (prepared) downloadFile(prepared.file, prepared.file.name);
   };
 
   const shareable = prepared ? canShareFile(prepared.file) : false;
+  // iPhone only saves pictures to Photos from the share sheet.
+  const saveToPhotos = shareable && format === 'image' && isIOS();
   const kb = prepared ? Math.max(1, Math.round(prepared.file.size / 1024)) : 0;
 
   return (
@@ -108,9 +105,15 @@ export function ShareSheet(props: { session: ChecklistSession; onClose(): void }
               <Share size={18} /> Share
             </button>
           )}
-          <button type="button" className={`btn ${shareable ? 'surface' : 'primary'}`} disabled={!prepared} onClick={download}>
-            <Download size={18} /> {shareable ? 'Save' : 'Download'}
-          </button>
+          {saveToPhotos ? (
+            <button type="button" className="btn surface" disabled={!prepared} onClick={() => void share()}>
+              <Images size={18} /> Save to Photos
+            </button>
+          ) : (
+            <button type="button" className={`btn ${shareable ? 'surface' : 'primary'}`} disabled={!prepared} onClick={download}>
+              <Download size={18} /> {!shareable ? 'Download' : format === 'pdf' && isIOS() ? 'Save to Files' : 'Save'}
+            </button>
+          )}
         </>
       }
     >
@@ -142,6 +145,11 @@ export function ShareSheet(props: { session: ChecklistSession; onClose(): void }
               ? 'A4 pages, ready to print or send.'
               : 'One long picture, handy for messages.'}
         </p>
+        {saveToPhotos && (
+          <p className="muted small share-info">
+            <em>Save to Photos</em> opens the share sheet: choose <strong>Save Image</strong>.
+          </p>
+        )}
       </div>
     </Modal>
   );

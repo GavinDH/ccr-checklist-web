@@ -1532,88 +1532,23 @@ textarea::placeholder {
   color: var(--danger-text);
 }
 
-/* ---------------------------------------------------------------- landing */
+/* ---------------------------------------------------------------- splash */
 
-.landing {
+.splash {
   min-height: 100dvh;
   display: grid;
   align-content: center;
   justify-items: center;
+  gap: 18px;
   padding: 40px 16px calc(32px + var(--safe-bottom));
-  background:
-    radial-gradient(900px 420px at 50% -8%, color-mix(in srgb, var(--accent) 16%, transparent), transparent 70%),
-    var(--bg);
-}
-
-.landing-inner {
-  width: min(440px, 100%);
-  display: grid;
-  gap: 22px;
-}
-
-.landing-hero {
-  display: grid;
-  justify-items: center;
   text-align: center;
-  gap: 12px;
 }
 
-.landing-hero .lead {
-  color: var(--muted);
-  font-size: 1.02rem;
-  max-width: 380px;
-}
-
-.features {
+.splash .callout {
+  max-width: 420px;
   display: grid;
-  gap: 14px;
-}
-
-.feature {
-  display: flex;
-  gap: 12px;
-  align-items: flex-start;
-}
-
-.feature strong {
-  display: block;
-}
-
-.landing-card {
-  display: grid;
-  gap: 16px;
-}
-
-.google-btn {
-  background: var(--surface);
-  color: var(--text);
-  border: 1px solid var(--border);
-  box-shadow: var(--shadow-sm);
-}
-
-.google-btn:hover:not(:disabled) {
-  background: var(--surface-2);
-}
-
-.divider {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  color: var(--subtle);
-  font-size: 0.8125rem;
-}
-
-.divider::before,
-.divider::after {
-  content: '';
-  flex: 1;
-  border-top: 1px solid var(--border);
-}
-
-.advanced {
-  display: grid;
-  gap: 14px;
-  padding-top: 4px;
+  gap: 10px;
+  justify-items: center;
 }
 
 /* ---------------------------------------------------------------- utilities */

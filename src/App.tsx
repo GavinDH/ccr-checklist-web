@@ -1,14 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ClipboardCheck, FolderOpen, Home, ListChecks, Settings, Weight, X } from 'lucide-react';
-import { AppMark, Modal } from './components/ui';
+import { Home, ListChecks, Settings, Weight, X } from 'lucide-react';
+import { AppMark } from './components/ui';
 import { AppContext, useApp, type AppContextValue } from './AppContext';
-import { forgetToken, signIn, signOut, storedToken } from './auth/googleAuth';
-import { getClientId, getLastMode, getRootFolderName, setLastMode, type Mode } from './config';
 import type { AppSettings, ThemePreference } from './lib/types';
 import { ChecklistEditPage } from './pages/ChecklistEditPage';
 import { ChecklistsPage } from './pages/ChecklistsPage';
 import { HomePage } from './pages/HomePage';
-import { LandingPage } from './pages/LandingPage';
 import { SessionPage } from './pages/SessionPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { SetupEditPage } from './pages/SetupEditPage';
@@ -17,30 +14,42 @@ import { SetupsPage } from './pages/SetupsPage';
 import { StartPage } from './pages/StartPage';
 import { href, useRoute } from './router';
 import { ChecklistStore } from './storage/ChecklistStore';
-import { DemoBackend } from './storage/DemoBackend';
-import { AuthExpiredError, DriveBackend } from './storage/DriveBackend';
+import { LocalBackend } from './storage/LocalBackend';
 
 interface Session {
   store: ChecklistStore;
   settings: AppSettings;
   settingsError?: string;
-  userName: string;
 }
 
 const THEME_KEY = 'ccr-theme';
 
-/** Theme is applied before sign-in too (remembered locally, synced from settings.json). */
+/** Theme is remembered locally so it applies before the data has loaded. */
 function applyTheme(theme: ThemePreference) {
   document.documentElement.dataset.theme = theme;
   localStorage.setItem(THEME_KEY, theme);
 }
 
+/**
+ * Opens the store once per page load. Two setups running at once (React runs
+ * effects twice in development) would each write the starter files.
+ */
+let opening: Promise<{ store: ChecklistStore; settings: AppSettings; settingsError?: string }> | null = null;
+function openStore() {
+  opening ??= (async () => {
+    const store = new ChecklistStore(new LocalBackend());
+    await store.init();
+    const { settings, error: settingsError } = await store.loadSettings();
+    return { store, settings, settingsError };
+  })();
+  opening.catch(() => (opening = null));
+  return opening;
+}
+
 export default function App() {
   const [session, setSession] = useState<Session | null>(null);
-  const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [expired, setExpired] = useState(false);
-  const tokenRef = useRef<string>('');
+  const [startError, setStartError] = useState<string | null>(null);
 
   useEffect(() => {
     const stored = localStorage.getItem(THEME_KEY);
@@ -48,66 +57,26 @@ export default function App() {
     applyTheme(stored === 'light' || stored === 'dark' ? stored : system);
   }, []);
 
-  const connect = useCallback(async (mode: Mode, opts: { interactive: boolean }) => {
-    setError(null);
-    setBusy(mode === 'drive' ? 'Connecting to Google Drive…' : 'Opening demo…');
-    try {
-      let backend;
-      if (mode === 'drive') {
-        const existing = storedToken();
-        if (existing) tokenRef.current = existing;
-        else if (opts.interactive) tokenRef.current = await signIn(getClientId());
-        else throw new Error('Please sign in.');
-        backend = new DriveBackend(() => tokenRef.current, getRootFolderName());
-      } else {
-        backend = new DemoBackend();
-      }
-      const store = new ChecklistStore(backend);
-      setBusy(mode === 'drive' ? 'Preparing your Drive folder…' : 'Preparing demo…');
-      await store.init();
-      const [{ settings, error: settingsError }, userName] = await Promise.all([store.loadSettings(), backend.userName()]);
-      setLastMode(mode);
-      applyTheme(settings.theme);
-      setSession({ store, settings, settingsError, userName });
-    } catch (e) {
-      if (e instanceof AuthExpiredError) forgetToken();
-      if (opts.interactive) setError((e as Error).message);
-    } finally {
-      setBusy(null);
-    }
-  }, []);
-
-  // Reconnect automatically after a page reload when possible.
+  // Everything is stored on this device: open the store right away.
   useEffect(() => {
-    const mode = getLastMode();
-    if (mode === 'demo' || (mode === 'drive' && storedToken())) {
-      void connect(mode, { interactive: false });
-    }
-  }, [connect]);
-
-  const reconnect = useCallback(async () => {
-    try {
-      tokenRef.current = await signIn(getClientId(), { silent: true });
-      setExpired(false);
-    } catch (e) {
-      setError((e as Error).message);
-    }
+    let cancelled = false;
+    (async () => {
+      try {
+        const opened = await openStore();
+        if (cancelled) return;
+        applyTheme(opened.settings.theme);
+        setSession(opened);
+      } catch (e) {
+        console.error(e);
+        if (!cancelled) setStartError(e instanceof Error ? e.message : String(e));
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
   }, []);
-
-  const disconnect = useCallback(() => {
-    if (session?.store.backend.kind === 'drive') signOut();
-    setLastMode(null);
-    setSession(null);
-    setExpired(false);
-    window.location.hash = '#/';
-  }, [session]);
 
   const reportError = useCallback((e: unknown) => {
-    if (e instanceof AuthExpiredError) {
-      forgetToken();
-      setExpired(true);
-      return;
-    }
     console.error(e);
     setError(e instanceof Error ? e.message : String(e));
   }, []);
@@ -135,31 +104,33 @@ export default function App() {
         }
       },
       reportError,
-      disconnect,
     };
-  }, [session, reportError, disconnect]);
+  }, [session, reportError]);
 
   if (!ctx) {
-    return <LandingPage busy={busy} error={error} onConnect={(mode) => void connect(mode, { interactive: true })} />;
+    return (
+      <div className="splash">
+        <AppMark size={56} />
+        {startError ? (
+          <div className="callout danger" role="alert">
+            <p>Could not open the storage on this device: {startError}</p>
+            <p className="small">
+              Private browsing can block storage. Try a normal window, or reload the page.
+            </p>
+            <button className="btn primary" onClick={() => window.location.reload()}>
+              Reload
+            </button>
+          </div>
+        ) : (
+          <p className="muted">Loading…</p>
+        )}
+      </div>
+    );
   }
 
   return (
     <AppContext.Provider value={ctx}>
       <Shell />
-      {expired && (
-        <Modal
-          title="Session expired"
-          onClose={() => undefined}
-          footer={
-            <button className="btn primary" onClick={() => void reconnect()}>
-              Reconnect to Google
-            </button>
-          }
-        >
-          <p>Your Google sign-in has expired (they last about an hour). Reconnect to keep saving to Drive.</p>
-          <p className="small">Unsaved changes are kept on this page and will be saved after reconnecting.</p>
-        </Modal>
-      )}
       {error && (
         <div className="toast" role="alert">
           <span>{error}</span>
@@ -186,8 +157,7 @@ const FOOTER_ROUTES = new Set(['home', 'start', 'checklist-edit', 'setups', 'set
 
 function Shell() {
   const route = useRoute();
-  const { settingsError, store } = useApp();
-  const driveUrl = store.backend.folderUrl('root');
+  const { settingsError } = useApp();
   const showTabs = !FOCUSED_ROUTES.has(route.name);
 
   let page;
@@ -229,18 +199,6 @@ function Shell() {
             <AppMark size={28} />
             CCR Checklist
           </a>
-          <span className="spacer" />
-          {store.backend.kind === 'demo' ? (
-            <span className="chip warn" title="Data is only stored in this browser">
-              <ClipboardCheck size={14} /> Demo
-            </span>
-          ) : (
-            driveUrl && (
-              <a className="chip" href={driveUrl} target="_blank" rel="noreferrer" title="Open the folder in Google Drive">
-                <FolderOpen size={14} /> Drive
-              </a>
-            )
-          )}
         </div>
       </header>
       {settingsError && (
